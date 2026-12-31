@@ -1,0 +1,36 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: var(--dsw-bg-tertiary, rgba(128, 128, 128, 0.16));
+  color: var(--dsw-text-secondary, #555);
+}
+
+.badgeOverdue {
+  background: var(--dsw-danger-bg, rgba(220, 38, 38, 0.14));
+  color: var(--dsw-danger, #dc2626);
+}
+
+.badgeCompact {
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 10px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}

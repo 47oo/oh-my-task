@@ -1,0 +1,125 @@
+.card {
+  border: 1px solid var(--dsw-border, rgba(128, 128, 128, 0.22));
+  border-radius: 10px;
+  background: var(--dsw-bg-secondary, rgba(128, 128, 128, 0.05));
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.opBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--dsw-accent-bg, rgba(37, 99, 235, 0.12));
+  color: var(--dsw-accent, #2563eb);
+  flex-shrink: 0;
+}
+
+.opDelete {
+  background: var(--dsw-danger-bg, rgba(220, 38, 38, 0.12));
+  color: var(--dsw-danger, #dc2626);
+}
+
+.summary {
+  color: var(--dsw-text-primary, inherit);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusText {
+  color: var(--dsw-text-secondary, #6b7280);
+  font-size: 12px;
+}
+
+.taskList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.taskRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--dsw-bg-primary, transparent);
+  border: 1px solid var(--dsw-border-subtle, rgba(128, 128, 128, 0.14));
+}
+
+.taskMain {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.taskTitle {
+  font-weight: 500;
+  color: var(--dsw-text-primary, inherit);
+}
+
+.triadLine {
+  font-size: 12px;
+  color: var(--dsw-text-secondary, #6b7280);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn {
+  appearance: none;
+  border: 1px solid var(--dsw-border, rgba(128, 128, 128, 0.28));
+  background: var(--dsw-bg-primary, transparent);
+  color: var(--dsw-text-primary, inherit);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--dsw-bg-hover, rgba(128, 128, 128, 0.1));
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.errorBox {
+  color: var(--dsw-danger, #dc2626);
+  font-size: 12px;
+  line-height: 1.45;
+}
