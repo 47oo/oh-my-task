@@ -1,3 +1,13 @@
+import {
+  Button,
+  IconArrowBigUpOutlineRegular,
+  IconChevronLeftOutlineRegular,
+  IconCloseOutlineRegular,
+  IconLinkOutlineRegular,
+  IconPlusOutlineRegular,
+  StateDot,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { isSafeContextLink } from '../../shared/protocol.ts'
 import { formatFollowUpLabel, formatLocalDate, formatLocalTime } from '../../shared/time.ts'
 import { isTerminalStatus } from '../../shared/triad.ts'
@@ -55,18 +65,24 @@ export function TaskDetailDrawer({
 }) {
   if (loading && detail === null) {
     return (
-      <aside className={css.drawer}>
+      <aside className={css.drawer} aria-label={t('loadingTasks')}>
         <div className={css.header}>
-          <span className={css.muted}>{t('toolRunning')}</span>
-          <button
-            type="button"
-            className={css.btn}
-            aria-label={t('actionClose')}
-            title={t('actionClose')}
-            onClick={onClose}
-          >
-            ×
-          </button>
+          <span className={css.loadingHeader}>
+            <StateDot state="ongoing" />
+          </span>
+          <Tooltip label={t('actionClose')} side="bottom" portal>
+            <button
+              type="button"
+              className={css.iconBtn}
+              aria-label={t('actionClose')}
+              onClick={onClose}
+            >
+              <IconCloseOutlineRegular size={14} />
+            </button>
+          </Tooltip>
+        </div>
+        <div className={css.loadingBody} role="status" aria-label={t('loadingTasks')}>
+          <StateDot state="ongoing" />
         </div>
       </aside>
     )
@@ -91,58 +107,65 @@ export function TaskDetailDrawer({
     actorDisplay = task.actor.name
   }
 
-  const metaParts: string[] = [task.priority.toUpperCase()]
+  const metaParts: string[] = [task.priority.toUpperCase(), t(STATUS_LABEL_KEY[task.status])]
   if (task.projectName !== null) metaParts.push(task.projectName)
   if (task.recurrenceKind !== 'none') metaParts.push(t(RECURRENCE_LABEL_KEY[task.recurrenceKind]))
   metaParts.push(t(SOURCE_CHANNEL_LABEL_KEY[task.sourceChannel]))
 
   return (
-    <aside className={css.drawer}>
+    <aside className={css.drawer} aria-label={task.title}>
       <div className={css.header}>
         <div className={css.titleWrap}>
           {parent !== null && (
             <button type="button" className={css.parentLink} onClick={() => onSelectTask(parent.id)}>
-              ← {parent.title}
+              <IconChevronLeftOutlineRegular size={12} className={css.parentIcon} />
+              <span className={css.parentTitle}>{parent.title}</span>
             </button>
           )}
           <h3 className={css.title}>{task.title}</h3>
         </div>
-        <button
-          type="button"
-          className={css.btn}
-          aria-label={t('actionClose')}
-          title={t('actionClose')}
-          onClick={onClose}
-        >
-          ×
-        </button>
+        <Tooltip label={t('actionClose')} side="bottom" portal>
+          <button
+            type="button"
+            className={css.iconBtn}
+            aria-label={t('actionClose')}
+            onClick={onClose}
+          >
+            <IconCloseOutlineRegular size={14} />
+          </button>
+        </Tooltip>
       </div>
 
       <div className={css.toolbar}>
         {!closed && (
           <>
-            <button type="button" className={css.btnPrimary} onClick={() => onCheckin(task)}>
+            <Button variant="primary" size="sm" onClick={() => onCheckin(task)}>
               {task.status === 'needs_clarification' ? t('actionClarify') : t('actionCheckin')}
-            </button>
-            <button type="button" className={css.btn} onClick={() => onEdit(task)}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => onEdit(task)}>
               {t('actionEdit')}
-            </button>
-            <button type="button" className={css.btn} onClick={() => onComplete(task)}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => onComplete(task)}>
               {t('actionComplete')}
-            </button>
-            <button type="button" className={css.btn} onClick={() => onCancelTask(task)}>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => onCancelTask(task)}>
               {t('actionCancelTask')}
-            </button>
+            </Button>
           </>
         )}
         {closed && (
-          <button type="button" className={css.btnPrimary} onClick={() => onReopen(task)}>
+          <Button variant="primary" size="sm" onClick={() => onReopen(task)}>
             {t('actionReopen')}
-          </button>
+          </Button>
         )}
-        <button type="button" className={`${css.btn} ${css.btnDanger}`} onClick={() => onDelete(task)}>
+        <Button
+          variant="outline"
+          size="sm"
+          className={css.dangerBtn}
+          onClick={() => onDelete(task)}
+        >
           {t('actionDelete')}
-        </button>
+        </Button>
       </div>
 
       <div className={css.body}>
@@ -171,30 +194,32 @@ export function TaskDetailDrawer({
           {task.deadlineDate !== null && (
             <div className={css.kvRow}>
               <span className={css.kvLabel}>{t('labelDeadline')}</span>
-              <span className={css.kvVal}>
-                {task.deadlineDate}{' '}
-                {task.isDeadlineOverdue && <span className={css.riskTag}>{t('badgeDeadlineOverdue')}</span>}
+              <span className={css.kvValInline}>
+                <span>{task.deadlineDate}</span>
+                {task.isDeadlineOverdue && (
+                  <span className={css.riskTagDanger}>{t('badgeDeadlineOverdue')}</span>
+                )}
                 {!task.isDeadlineOverdue && task.isFollowUpAfterDeadline && (
-                  <span className={css.riskTag}>{t('badgeFollowUpAfterDeadline')}</span>
+                  <span className={css.riskTagWarn}>{t('badgeFollowUpAfterDeadline')}</span>
                 )}
               </span>
             </div>
           )}
           <div className={css.kvRow}>
-            <span className={css.kvLabel}>{t('fieldPriority')}</span>
-            <span className={css.kvVal}>{metaParts.join(' · ')}</span>
+            <span className={css.kvLabel}>{t('labelMeta')}</span>
+            <span className={css.kvValMuted}>{metaParts.join(' · ')}</span>
           </div>
         </div>
 
         {task.description !== '' && (
-          <div className={css.section}>
+          <section className={css.section}>
             <span className={css.sectionTitle}>{t('fieldDescription')}</span>
             <div className={css.description}>{task.description}</div>
-          </div>
+          </section>
         )}
 
         {task.links.length > 0 && (
-          <div className={css.section}>
+          <section className={css.section}>
             <span className={css.sectionTitle}>{t('sectionLinks')}</span>
             <div className={css.linkList}>
               {task.links.map((link, idx) => {
@@ -205,7 +230,7 @@ export function TaskDetailDrawer({
                   targetEl = (
                     <button
                       type="button"
-                      className={css.parentLink}
+                      className={css.linkButton}
                       onClick={() => onOpenSession(link.target)}
                     >
                       {link.label}
@@ -225,103 +250,120 @@ export function TaskDetailDrawer({
                 }
                 return (
                   <div key={idx} className={css.linkRow}>
-                    <span className={css.muted}>[{kindLabel}]</span>
+                    <IconLinkOutlineRegular size={13} className={css.linkIcon} />
+                    <span className={css.linkKindTag}>{kindLabel}</span>
                     {targetEl}
                   </div>
                 )
               })}
             </div>
-          </div>
+          </section>
         )}
 
         {task.parentId === null && (
-          <div className={css.section}>
+          <section className={css.section}>
             <div className={css.sectionHeader}>
               <span className={css.sectionTitle}>
                 {t('sectionSubtasks')} ({task.childProgress.completed}/{task.childProgress.total})
               </span>
               {canAddSubtask && (
-                <button type="button" className={css.btn} onClick={() => onAddSubtask(task)}>
-                  + {t('actionNewSubtask')}
-                </button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<IconPlusOutlineRegular size={13} />}
+                  onClick={() => onAddSubtask(task)}
+                >
+                  {t('actionNewSubtask')}
+                </Button>
               )}
             </div>
             {subtasks.length === 0 ? (
               <span className={css.muted}>{t('emptySubtasks')}</span>
             ) : (
-              subtasks.map((sub) => {
-                const subClosed = isTerminalStatus(sub.status)
-                const isLastActive = !subClosed && activeSubtaskCount === 1
-                return (
-                  <div key={sub.id} className={css.subtaskRow}>
-                    <div className={css.subtaskMain} onClick={() => onSelectTask(sub.id)}>
-                      <span className={subClosed ? css.subtaskDone : ''}>{sub.title}</span>
-                      <span className={css.subtaskMeta}>
-                        {sub.actor?.name ?? '—'} · {formatFollowUpLabel(sub.effectiveFollowUp) ?? '—'}
-                        {sub.nextAction !== null ? ` · ${sub.nextAction}` : ''}
-                      </span>
-                    </div>
-                    <div className={css.subtaskActions}>
-                      {!subClosed && (
-                        <button
-                          type="button"
-                          className={css.btn}
-                          onClick={() => onCompleteSubtask(sub, isLastActive, task)}
-                        >
-                          {t('actionComplete')}
-                        </button>
-                      )}
+              <div className={css.subtaskList}>
+                {subtasks.map((sub) => {
+                  const subClosed = isTerminalStatus(sub.status)
+                  const isLastActive = !subClosed && activeSubtaskCount === 1
+                  return (
+                    <div key={sub.id} className={css.subtaskRow}>
                       <button
                         type="button"
-                        className={css.btn}
-                        aria-label={t('actionPromoteSubtask')}
-                        title={t('actionPromoteSubtask')}
-                        onClick={() => onPromoteSubtask(sub)}
+                        className={css.subtaskMain}
+                        onClick={() => onSelectTask(sub.id)}
                       >
-                        ↑
+                        <span className={subClosed ? `${css.subtaskTitle} ${css.subtaskDone}` : css.subtaskTitle}>
+                          {sub.title}
+                        </span>
+                        <span className={css.subtaskMeta}>
+                          {sub.actor?.name ?? '—'} · {formatFollowUpLabel(sub.effectiveFollowUp) ?? '—'}
+                          {sub.nextAction !== null ? ` · ${sub.nextAction}` : ''}
+                        </span>
                       </button>
+                      <div className={css.subtaskActions}>
+                        {!subClosed && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => onCompleteSubtask(sub, isLastActive, task)}
+                          >
+                            {t('actionComplete')}
+                          </Button>
+                        )}
+                        <Tooltip label={t('actionPromoteSubtask')} side="top" portal>
+                          <button
+                            type="button"
+                            className={css.iconBtn}
+                            aria-label={t('actionPromoteSubtask')}
+                            onClick={() => onPromoteSubtask(sub)}
+                          >
+                            <IconArrowBigUpOutlineRegular size={14} />
+                          </button>
+                        </Tooltip>
+                      </div>
                     </div>
-                  </div>
-                )
-              })
+                  )
+                })}
+              </div>
             )}
-          </div>
+          </section>
         )}
 
-        <div className={css.section}>
+        <section className={css.section}>
           <span className={css.sectionTitle}>{t('sectionCheckins')} ({checkins.length})</span>
           {checkins.length === 0 ? (
             <span className={css.muted}>{t('emptyCheckins')}</span>
           ) : (
-            checkins.map(c => (
-              <div key={c.id} className={css.checkinItem}>
-                <div className={css.checkinHead}>
-                  <span>{formatTimestamp(c.createdAt)}</span>
-                  <span>{t(CHECKIN_SOURCE_LABEL_KEY[c.source])}</span>
+            <div className={css.checkinList}>
+              {checkins.map(c => (
+                <div key={c.id} className={css.checkinItem}>
+                  <div className={css.checkinHead}>
+                    <span className={css.checkinTime}>{formatTimestamp(c.createdAt)}</span>
+                    <span className={css.checkinSource}>{t(CHECKIN_SOURCE_LABEL_KEY[c.source])}</span>
+                  </div>
+                  <div className={css.checkinSummary}>{c.summary}</div>
+                  <div className={css.checkinDiff}>
+                    {c.before.status !== c.after.status && (
+                      <span>
+                        {t('fieldStatus')}: {t(STATUS_LABEL_KEY[c.before.status])} → {t(STATUS_LABEL_KEY[c.after.status])}
+                      </span>
+                    )}
+                    {c.before.nextAction !== c.after.nextAction && (
+                      <span>{t('labelNextAction')} {c.before.nextAction ?? '—'} → {c.after.nextAction ?? '—'}</span>
+                    )}
+                    {c.before.actorName !== c.after.actorName && (
+                      <span>{t('labelActor')} {c.before.actorName ?? '—'} → {c.after.actorName ?? '—'}</span>
+                    )}
+                    {formatFollowUpLabel(c.before.followUp) !== formatFollowUpLabel(c.after.followUp) && (
+                      <span>
+                        {t('labelFollowUp')} {formatFollowUpLabel(c.before.followUp) ?? '—'} → {formatFollowUpLabel(c.after.followUp) ?? '—'}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className={css.checkinSummary}>{c.summary}</div>
-                <div className={css.checkinDiff}>
-                  {c.before.status !== c.after.status && (
-                    <span>
-                      {t('fieldStatus')}: {t(STATUS_LABEL_KEY[c.before.status])} → {t(STATUS_LABEL_KEY[c.after.status])}
-                    </span>
-                  )}
-                  {c.before.nextAction !== c.after.nextAction && (
-                    <span>{t('labelNextAction')} {c.before.nextAction ?? '—'} → {c.after.nextAction ?? '—'}</span>
-                  )}
-                  {c.before.actorName !== c.after.actorName && (
-                    <span>{t('labelActor')} {c.before.actorName ?? '—'} → {c.after.actorName ?? '—'}</span>
-                  )}
-                  {formatFollowUpLabel(c.before.followUp) !== formatFollowUpLabel(c.after.followUp) && (
-                    <span>
-                      {t('labelFollowUp')} {formatFollowUpLabel(c.before.followUp) ?? '—'} → {formatFollowUpLabel(c.after.followUp) ?? '—'}
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))
+              ))}
+            </div>
           )}
-        </div>
+        </section>
       </div>
     </aside>
   )

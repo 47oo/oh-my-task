@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ConversationViewsProps, WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import {
+  Button,
+  IconCloseOutlineRegular,
+  IconNewChatOutlineRegular,
+  IconSparkleRegular,
+  StateDot,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   InjectFace,
   PropsLocale,
@@ -197,51 +205,60 @@ export function TaskAiSidebar({
   }
 
   return (
-    <aside className={css.sidebar}>
+    <aside className={css.sidebar} aria-label={t('aiSidebarTitle')}>
       <div className={css.header}>
-        <span className={css.title}>{t('aiSidebarTitle')}</span>
+        <span className={css.title}>
+          <IconSparkleRegular size={14} className={css.titleIcon} />
+          <span className={css.titleText}>{t('aiSidebarTitle')}</span>
+        </span>
         <div className={css.actions}>
-          <button
-            type="button"
-            className={css.btn}
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy || loading}
             onClick={() => void handleTriggerBriefing()}
           >
             {t('actionDailyBriefing')}
-          </button>
-          <button
-            type="button"
-            className={css.btn}
-            disabled={busy || loading}
-            onClick={() => void handleNewChat()}
-          >
-            {t('actionNewChat')}
-          </button>
-          <button
-            type="button"
-            className={css.btn}
-            aria-label={t('actionClose')}
-            onClick={onClose}
-          >
-            {t('actionClose')}
-          </button>
+          </Button>
+          <Tooltip label={t('actionNewChat')} side="bottom" portal>
+            <button
+              type="button"
+              className={css.iconBtn}
+              aria-label={t('actionNewChat')}
+              disabled={busy || loading}
+              onClick={() => void handleNewChat()}
+            >
+              <IconNewChatOutlineRegular size={14} />
+            </button>
+          </Tooltip>
+          <Tooltip label={t('actionClose')} side="bottom" portal>
+            <button
+              type="button"
+              className={css.iconBtn}
+              aria-label={t('actionClose')}
+              onClick={onClose}
+            >
+              <IconCloseOutlineRegular size={14} />
+            </button>
+          </Tooltip>
         </div>
       </div>
 
       <div className={css.body}>
         {loading && sessionRef === null && (
-          <div className={css.centered}>{t('aiSidebarLoading')}</div>
+          <div className={css.loadingState} role="status">
+            <StateDot state="ongoing" />
+            <span>{t('aiSidebarLoading')}</span>
+          </div>
         )}
         {errorText !== null && (
-          <div className={css.centered}>
-            <span className={css.errorText} role="alert">
+          <div className={css.errorState}>
+            <div className={css.errorBox} role="alert">
               {t('aiSidebarError', { message: errorText })}
-            </span>
-            <div>
-              <button type="button" className={css.btn} onClick={() => void mountSession(false)}>
-                {t('actionRetry')}
-              </button>
             </div>
+            <Button variant="outline" size="sm" onClick={() => void mountSession(false)}>
+              {t('actionRetry')}
+            </Button>
           </div>
         )}
         {sessionRef !== null && (

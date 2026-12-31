@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { TaskId, TaskToolPresentationMeta, UndoEntryId } from '../../shared/types.ts'
@@ -66,8 +67,11 @@ export function TaskToolCard(props: TaskToolCardProps) {
     return (
       <div className={css.card}>
         <div className={css.header}>
-          <span className={css.opBadge}>{toolName}</span>
-          <span className={css.statusText}>{t('toolRunning')}</span>
+          <div className={css.titleRow}>
+            <StateDot state="ongoing" />
+            <span className={css.opBadge}>{toolName}</span>
+            <span className={css.statusText}>{t('toolRunning')}</span>
+          </div>
         </div>
       </div>
     )
@@ -79,8 +83,10 @@ export function TaskToolCard(props: TaskToolCardProps) {
     return (
       <div className={css.card}>
         <div className={css.header}>
-          <span className={`${css.opBadge} ${css.opDelete}`}>{toolName}</span>
-          <span className={css.statusText}>{t('toolError')}</span>
+          <div className={css.titleRow}>
+            <span className={`${css.opBadge} ${css.opDelete}`}>{toolName}</span>
+            <span className={css.statusText}>{t('toolError')}</span>
+          </div>
         </div>
         <div className={css.errorBox} role="alert">{errMsg}</div>
       </div>
@@ -132,14 +138,18 @@ export function TaskToolCard(props: TaskToolCardProps) {
         </div>
         {undoId !== undefined && (
           <div className={css.actions}>
-            <button
-              type="button"
-              className={css.btn}
-              disabled={reverting || reverted}
-              onClick={() => void handleUndo()}
-            >
-              {reverted ? t('actionUndone') : t('actionUndo')}
-            </button>
+            {reverted ? (
+              <span className={css.revertedTag}>{t('actionUndone')}</span>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={reverting}
+                onClick={() => void handleUndo()}
+              >
+                {t('actionUndo')}
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -157,13 +167,13 @@ export function TaskToolCard(props: TaskToolCardProps) {
                 </div>
               </div>
               {actionMeta.op !== 'delete' && (
-                <button
-                  type="button"
-                  className={css.btn}
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => openTask(task.id)}
                 >
                   {t('actionOpenInTasks')}
-                </button>
+                </Button>
               )}
             </div>
           ))}

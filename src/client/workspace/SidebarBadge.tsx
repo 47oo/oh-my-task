@@ -17,17 +17,25 @@ type SidebarBadgeProps =
 
 /**
  * Non-interactive live badge registered on `sidebar.panellist.trailing`.
- * Displays `overdue + dueToday + needsClarification` total count; turns accent red when overdue > 0.
+ * Expanded rows display the `overdue + dueToday + needsClarification` count pill;
+ * collapsed rail buttons display a compact 7px status dot so the `TaskIcon` glyph stays clear.
  */
 export function SidebarBadge({ wide, useCounts, t }: SidebarBadgeProps) {
   const counts = useCounts(s => s)
   if (counts.badgeTotal <= 0) return null
+
+  const hasOverdue = counts.overdue > 0
+  if (!wide) {
+    return (
+      <span className={hasOverdue ? `${css.dot} ${css.dotOverdue}` : css.dot}>
+        <span className={css.srOnly}>{t('sidebarBadgeAria', { count: counts.badgeTotal })}</span>
+      </span>
+    )
+  }
+
   const label = counts.badgeTotal > 99 ? '99+' : String(counts.badgeTotal)
-  const classNames = [css.badge]
-  if (counts.overdue > 0) classNames.push(css.badgeOverdue)
-  if (!wide) classNames.push(css.badgeCompact)
   return (
-    <span className={classNames.join(' ')}>
+    <span className={hasOverdue ? `${css.badge} ${css.badgeOverdue}` : css.badge}>
       <span aria-hidden="true">{label}</span>
       <span className={css.srOnly}>{t('sidebarBadgeAria', { count: counts.badgeTotal })}</span>
     </span>

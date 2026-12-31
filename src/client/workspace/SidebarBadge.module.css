@@ -4,26 +4,34 @@
   justify-content: center;
   min-width: 18px;
   height: 18px;
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 999px;
+  corner-shape: round;
   font-size: 11px;
   line-height: 1;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  background: var(--dsw-bg-tertiary, rgba(128, 128, 128, 0.16));
-  color: var(--dsw-text-secondary, #555);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .badgeOverdue {
-  background: var(--dsw-danger-bg, rgba(220, 38, 38, 0.14));
-  color: var(--dsw-danger, #dc2626);
+  background: var(--dsw-alias-code-diff-deleted);
+  color: var(--dsw-alias-state-error-primary);
 }
 
-.badgeCompact {
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  font-size: 10px;
+.dot {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 1.5px var(--dsw-specific-sidebar-fill);
+}
+
+.dotOverdue {
+  background: var(--dsw-alias-state-error-primary);
 }
 
 .srOnly {

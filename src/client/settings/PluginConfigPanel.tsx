@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { Button, Input, StateDot, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TaskSettingsSnapshot } from '../../shared/protocol.ts'
 import type { TaskClientApi } from '../api.ts'
@@ -28,6 +29,7 @@ type PluginConfigPanelProps =
  * Live plugin settings card mounted on DSH's `plugins.bundle.config` slot for `oh-my-task`.
  */
 export function PluginConfigPanel({ api, t }: PluginConfigPanelProps) {
+  const idPrefix = useId()
   const [snapshot, setSnapshot] = useState<TaskSettingsSnapshot | null>(null)
   const [storageDirDraft, setStorageDirDraft] = useState('')
   const [mainChatTools, setMainChatTools] = useState(true)
@@ -73,7 +75,26 @@ export function PluginConfigPanel({ api, t }: PluginConfigPanelProps) {
     return () => controller.abort()
   }, [api, applySnapshot, t])
 
+  const isDirty = useMemo(() => {
+    if (snapshot === null) return false
+    const effectiveStorageDir = storageDirDraft.trim() === ''
+      ? snapshot.defaults.storageDir
+      : storageDirDraft.trim()
+    const parsedPoll = Number.parseInt(pollSeconds, 10)
+    return (
+      effectiveStorageDir !== snapshot.storageDir
+      || mainChatTools !== snapshot.mainChatToolsEnabled
+      || dailyReminder !== snapshot.dailyReminderEnabled
+      || dailyReminderTime !== snapshot.dailyReminderTime
+      || dailyAiBriefing !== snapshot.dailyAiBriefingEnabled
+      || dailyAiBriefingTime !== snapshot.dailyAiBriefingTime
+      || !Number.isFinite(parsedPoll)
+      || parsedPoll !== snapshot.reminderPollSeconds
+    )
+  }, [snapshot, storageDirDraft, mainChatTools, dailyReminder, dailyReminderTime, dailyAiBriefing, dailyAiBriefingTime, pollSeconds])
+
   const handleSave = async () => {
+    if (saving) return
     setSaving(true)
     setSavedNotice(false)
     setErrorMessage(null)
@@ -97,114 +118,163 @@ export function PluginConfigPanel({ api, t }: PluginConfigPanelProps) {
     }
   }
 
-  if (loading && snapshot === null) {
-    return <div className={css.panel}>{t('toolRunning')}</div>
-  }
-
   return (
-    <div className={css.panel}>
-      <div className={css.section}>
-        <span className={css.label}>{t('settingsStorageDir')}</span>
-        <div className={css.inputRow}>
-          <input
-            type="text"
-            className={css.textInput}
-            value={storageDirDraft}
-            placeholder={snapshot?.defaults.storageDir ?? ''}
-            onChange={e => setStorageDirDraft(e.target.value)}
-          />
-          <button
-            type="button"
-            className={css.btnGhost}
-            onClick={() => setStorageDirDraft('')}
-          >
-            {t('settingsResetDefault')}
-          </button>
+    <div className={css.stack} data-omt-plugin-config="">
+      <div className={css.card}>
+        <div className={css.header}>
+          <h4 className={css.title}>{t('settingsTitle')}</h4>
+          <p className={css.subtitle}>{t('settingsSubtitle')}</p>
         </div>
-        <span className={css.hint}>
-          {t('settingsStorageDirHint', { path: snapshot?.defaults.storageDir ?? '' })}
-        </span>
-      </div>
 
-      <div className={css.section}>
-        <label className={css.checkboxLabel}>
-          <input
-            type="checkbox"
-            checked={mainChatTools}
-            onChange={e => setMainChatTools(e.target.checked)}
-          />
-          <span>{t('settingsMainChatTools')}</span>
-        </label>
-        <span className={css.hint}>{t('settingsMainChatToolsHint')}</span>
-      </div>
+        {loading && snapshot === null ? (
+          <div className={css.loadingRow} role="status">
+            <StateDot state="ongoing" />
+            <span>{t('loadingTasks')}</span>
+          </div>
+        ) : (
+          <>
+            <div className={css.field}>
+              <label className={css.label} htmlFor={`${idPrefix}-storage-dir`}>{t('settingsStorageDir')}</label>
+              <div className={css.inputRow}>
+                <Input
+                  id={`${idPrefix}-storage-dir`}
+                  className={css.flexInput}
+                  value={storageDirDraft}
+                  placeholder={snapshot?.defaults.storageDir ?? ''}
+                  onChange={(e) => {
+                    setStorageDirDraft(e.target.value)
+                    setSavedNotice(false)
+                  }}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={storageDirDraft === ''}
+                  onClick={() => {
+                    setStorageDirDraft('')
+                    setSavedNotice(false)
+                  }}
+                >
+                  {t('settingsResetDefault')}
+                </Button>
+              </div>
+              <p className={css.hint}>
+                {t('settingsStorageDirHint', { path: snapshot?.defaults.storageDir ?? '' })}
+              </p>
+            </div>
 
-      <div className={css.section}>
-        <div className={css.row}>
-          <label className={css.checkboxLabel}>
-            <input
-              type="checkbox"
-              checked={dailyReminder}
-              onChange={e => setDailyReminder(e.target.checked)}
-            />
-            <span>{t('settingsDailyReminder')}</span>
-          </label>
-          <input
-            type="time"
-            className={css.timeInput}
-            value={dailyReminderTime}
-            disabled={!dailyReminder}
-            onChange={e => setDailyReminderTime(e.target.value)}
-          />
-        </div>
-        <span className={css.hint}>{t('settingsDailyReminderHint')}</span>
-      </div>
+            <div className={css.sectionDivider}>
+              <div className={css.toggleRow}>
+                <div className={css.toggleCopy}>
+                  <span className={css.label}>{t('settingsMainChatTools')}</span>
+                  <p className={css.hint}>{t('settingsMainChatToolsHint')}</p>
+                </div>
+                <Switch
+                  label={t('settingsMainChatTools')}
+                  checked={mainChatTools}
+                  onChange={(next) => {
+                    setMainChatTools(next)
+                    setSavedNotice(false)
+                  }}
+                />
+              </div>
+            </div>
 
-      <div className={css.section}>
-        <div className={css.row}>
-          <label className={css.checkboxLabel}>
-            <input
-              type="checkbox"
-              checked={dailyAiBriefing}
-              onChange={e => setDailyAiBriefing(e.target.checked)}
-            />
-            <span>{t('settingsDailyBriefing')}</span>
-          </label>
-          <input
-            type="time"
-            className={css.timeInput}
-            value={dailyAiBriefingTime}
-            disabled={!dailyAiBriefing}
-            onChange={e => setDailyAiBriefingTime(e.target.value)}
-          />
-        </div>
-        <span className={css.hint}>{t('settingsDailyBriefingHint')}</span>
-      </div>
+            <div className={css.sectionDivider}>
+              <div className={css.toggleRow}>
+                <div className={css.toggleCopy}>
+                  <span className={css.label}>{t('settingsDailyReminder')}</span>
+                  <p className={css.hint}>{t('settingsDailyReminderHint')}</p>
+                </div>
+                <div className={css.rowControls}>
+                  <input
+                    type="time"
+                    aria-label={t('settingsDailyReminder')}
+                    className={css.compactInput}
+                    value={dailyReminderTime}
+                    disabled={!dailyReminder}
+                    onChange={(e) => {
+                      setDailyReminderTime(e.target.value)
+                      setSavedNotice(false)
+                    }}
+                  />
+                  <Switch
+                    label={t('settingsDailyReminder')}
+                    checked={dailyReminder}
+                    onChange={(next) => {
+                      setDailyReminder(next)
+                      setSavedNotice(false)
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
 
-      <div className={css.section}>
-        <div className={css.row}>
-          <span className={css.label}>{t('settingsPollSeconds')}</span>
-          <input
-            type="number"
-            min={10}
-            max={3600}
-            className={css.timeInput}
-            value={pollSeconds}
-            onChange={e => setPollSeconds(e.target.value)}
-          />
-        </div>
-      </div>
+            <div className={css.sectionDivider}>
+              <div className={css.toggleRow}>
+                <div className={css.toggleCopy}>
+                  <span className={css.label}>{t('settingsDailyBriefing')}</span>
+                  <p className={css.hint}>{t('settingsDailyBriefingHint')}</p>
+                </div>
+                <div className={css.rowControls}>
+                  <input
+                    type="time"
+                    aria-label={t('settingsDailyBriefing')}
+                    className={css.compactInput}
+                    value={dailyAiBriefingTime}
+                    disabled={!dailyAiBriefing}
+                    onChange={(e) => {
+                      setDailyAiBriefingTime(e.target.value)
+                      setSavedNotice(false)
+                    }}
+                  />
+                  <Switch
+                    label={t('settingsDailyBriefing')}
+                    checked={dailyAiBriefing}
+                    onChange={(next) => {
+                      setDailyAiBriefing(next)
+                      setSavedNotice(false)
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
 
-      <div className={css.footer}>
-        <button
-          type="button"
-          className={css.btnPrimary}
-          disabled={saving}
-          onClick={() => void handleSave()}
-        >
-          {t('actionSave')}
-        </button>
-        {savedNotice && <span className={css.noticeOk}>{t('settingsSaved')}</span>}
-        {errorMessage !== null && <span className={css.noticeErr} role="alert">{errorMessage}</span>}
+            <div className={css.sectionDivider}>
+              <div className={css.toggleRow}>
+                <label className={css.label} htmlFor={`${idPrefix}-poll`}>{t('settingsPollSeconds')}</label>
+                <Input
+                  id={`${idPrefix}-poll`}
+                  type="number"
+                  min={10}
+                  max={3600}
+                  className={css.numberInput}
+                  value={pollSeconds}
+                  onChange={(e) => {
+                    setPollSeconds(e.target.value)
+                    setSavedNotice(false)
+                  }}
+                />
+              </div>
+            </div>
+
+            {errorMessage !== null && (
+              <div className={css.errorBox} role="alert">{errorMessage}</div>
+            )}
+
+            <div className={css.footer}>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={saving || !isDirty}
+                onClick={() => void handleSave()}
+              >
+                {t('actionSave')}
+              </Button>
+              {savedNotice && <span className={css.statusOk} role="status">{t('settingsSaved')}</span>}
+            </div>
+          </>
+        )}
       </div>
     </div>
   )

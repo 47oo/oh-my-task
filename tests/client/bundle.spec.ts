@@ -177,8 +177,8 @@ describe('oh-my-task package & built Host/Client bundles', () => {
     for (const d of disposers) d()
   })
 
-  it('renders SidebarBadge cleanly via SSR', () => {
-    const html = renderToStaticMarkup(
+  it('renders SidebarBadge cleanly via SSR in expanded and collapsed rail modes', () => {
+    const wideHtml = renderToStaticMarkup(
       React.createElement(SidebarBadge as never, {
         wide: true,
         active: false,
@@ -186,7 +186,18 @@ describe('oh-my-task package & built Host/Client bundles', () => {
         t: (key: string, params?: Record<string, unknown>) => `${TASK_LOCALE_NS}:${key}:${params?.count ?? ''}`,
       }),
     )
-    expect(html).toContain('>5<')
-    expect(html).toContain('sidebarBadgeAria:5')
+    expect(wideHtml).toContain('>5<')
+    expect(wideHtml).toContain('sidebarBadgeAria:5')
+
+    const compactHtml = renderToStaticMarkup(
+      React.createElement(SidebarBadge as never, {
+        wide: false,
+        active: false,
+        useCounts: (sel: (c: { overdue: number; badgeTotal: number }) => unknown) => sel({ overdue: 2, badgeTotal: 5 }),
+        t: (key: string, params?: Record<string, unknown>) => `${TASK_LOCALE_NS}:${key}:${params?.count ?? ''}`,
+      }),
+    )
+    expect(compactHtml).not.toContain('>5<')
+    expect(compactHtml).toContain('sidebarBadgeAria:5')
   })
 })

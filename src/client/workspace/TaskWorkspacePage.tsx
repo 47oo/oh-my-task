@@ -1,5 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import {
+  Button,
+  Checkbox,
+  IconAlarmClockOutlineRegular,
+  IconArchiveOutlineRegular,
+  IconCloseOutlineRegular,
+  IconDownloadOutlineRegular,
+  IconFolderOpenOutlineRegular,
+  IconPlusOutlineRegular,
+  IconSearchOutlineRegular,
+  IconSparkleRegular,
+  IconUserOutlineRegular,
+  IconUsersOutlineRegular,
+  Input,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   InjectFace,
   PropsLocale,
@@ -93,6 +109,19 @@ function downloadTextFile(filename: string, mimeType: string, content: string): 
   a.click()
   a.remove()
   URL.revokeObjectURL(url)
+}
+
+function TaskListSkeleton({ label }: { readonly label: string }) {
+  return (
+    <div className={css.skeletonList} role="status" aria-label={label}>
+      {[0, 1, 2].map(idx => (
+        <div key={idx} className={css.skeletonCard} aria-hidden="true">
+          <div className={css.skeletonLineWide} />
+          <div className={css.skeletonLineShort} />
+        </div>
+      ))}
+    </div>
+  )
 }
 
 /**
@@ -285,7 +314,6 @@ export function TaskWorkspacePage({
 
   const handleCompleteSimple = async (task: TaskView) => {
     try {
-      // Check whether completing this subtask closes its open parent's last unfinished subtask.
       if (task.parentId !== null) {
         const parentDetail = await api.getTaskDetail(task.parentId)
         const activeSubs = parentDetail.subtasks.filter(s => !isTerminalStatus(s.status))
@@ -388,6 +416,8 @@ export function TaskWorkspacePage({
     return { clarify, overdue, dueToday }
   }, [tasks])
 
+  const hasSideOverlay = nav.selectedTaskId !== null || nav.showAiPanel
+
   const renderTaskCard = (task: TaskView) => {
     const isSelected = nav.selectedTaskId === task.id
     const closed = isTerminalStatus(task.status)
@@ -403,8 +433,16 @@ export function TaskWorkspacePage({
     return (
       <div
         key={task.id}
+        role="button"
+        tabIndex={0}
         className={`${css.taskCard} ${isSelected ? css.taskCardSelected : ''}`}
         onClick={() => navActions.selectTask(task.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            navActions.selectTask(task.id)
+          }
+        }}
       >
         <div className={css.taskMain}>
           <div className={css.taskTitleRow}>
@@ -412,41 +450,52 @@ export function TaskWorkspacePage({
               {task.priority.toUpperCase()}
             </span>
             <span className={css.taskTitle}>{task.title}</span>
+          </div>
+
+          <div className={css.tagRow}>
             <span className={css.statusTag}>{statusLabel(task.status)}</span>
             {task.projectName !== null && (
-              <span
-                className={css.projectTag}
-                style={{ backgroundColor: task.projectColor ?? '#2563EB' }}
-              >
-                {task.projectName}
+              <span className={css.projectTag}>
+                <span
+                  className={css.projectDot}
+                  style={{ backgroundColor: task.projectColor ?? '#4176E6' }}
+                  aria-hidden="true"
+                />
+                <span>{task.projectName}</span>
               </span>
             )}
             {task.parentTitle !== null && (
-              <span className={css.muted}>↳ {task.parentTitle}</span>
+              <span className={css.parentCue}>↳ {task.parentTitle}</span>
             )}
             {task.childProgress.total > 0 && (
               <span className={css.statusTag}>
                 {t('badgeParentProgress', { done: task.childProgress.completed, total: task.childProgress.total })}
               </span>
             )}
-            {task.isDeadlineOverdue && <span className={`${css.statPill} ${css.statDanger}`}>{t('badgeDeadlineOverdue')}</span>}
+            {task.isDeadlineOverdue && (
+              <span className={`${css.riskPill} ${css.riskDanger}`}>{t('badgeDeadlineOverdue')}</span>
+            )}
             {!task.isDeadlineOverdue && task.isFollowUpAfterDeadline && (
-              <span className={`${css.statPill} ${css.statWarn}`}>{t('badgeFollowUpAfterDeadline')}</span>
+              <span className={`${css.riskPill} ${css.riskWarn}`}>{t('badgeFollowUpAfterDeadline')}</span>
             )}
           </div>
 
-          <div className={css.triadBar}>
-            <span className={css.triadNext}>
-              {t('labelNextAction')} {nextActionText}
-            </span>
+          <div className={css.triadNextLine}>
+            <span className={css.triadLabel}>{t('labelNextAction')}</span>{' '}
+            <span className={css.triadNextValue}>{nextActionText}</span>
+          </div>
+
+          <div className={css.triadMeta}>
             <span>
-              {t('labelActor')} {actorText}
+              <span className={css.triadLabel}>{t('labelActor')}</span> {actorText}
             </span>
-            <span>
-              {t('labelFollowUp')} {formatFollowUpLabel(task.effectiveFollowUp) ?? '—'}
+            <span className={css.tabularMeta}>
+              <span className={css.triadLabel}>{t('labelFollowUp')}</span> {formatFollowUpLabel(task.effectiveFollowUp) ?? '—'}
             </span>
             {task.deadlineDate !== null && (
-              <span>{t('labelDeadline')} {task.deadlineDate}</span>
+              <span className={css.tabularMeta}>
+                <span className={css.triadLabel}>{t('labelDeadline')}</span> {task.deadlineDate}
+              </span>
             )}
           </div>
         </div>
@@ -454,12 +503,14 @@ export function TaskWorkspacePage({
         <div
           className={css.cardActions}
           onClick={e => e.stopPropagation()}
+          onKeyDown={e => e.stopPropagation()}
         >
           {!closed && (
             <>
-              <button
-                type="button"
-                className={css.btnPrimary}
+              <Button
+                variant="outline"
+                size="sm"
+                className={css.checkinBtn}
                 onClick={() => {
                   if (task.status === 'needs_clarification') {
                     setTaskModal({ mode: 'edit', task })
@@ -469,16 +520,16 @@ export function TaskWorkspacePage({
                 }}
               >
                 {task.status === 'needs_clarification' ? t('actionClarify') : t('actionCheckin')}
-              </button>
-              <button type="button" className={css.btn} onClick={() => void handleCompleteSimple(task)}>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => void handleCompleteSimple(task)}>
                 {t('actionComplete')}
-              </button>
+              </Button>
             </>
           )}
           {closed && (
-            <button type="button" className={css.btn} onClick={() => void handleReopenTask(task)}>
+            <Button variant="outline" size="sm" onClick={() => void handleReopenTask(task)}>
               {t('actionReopen')}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -487,446 +538,537 @@ export function TaskWorkspacePage({
 
   return (
     <div className={css.page}>
-      <nav className={css.leftNav} aria-label={t('panelTitle')}>
-        <div className={css.navTitle}>{t('panelTitle')}</div>
-        <div className={css.navList}>
-          <button
-            type="button"
-            className={`${css.navItem} ${nav.activeTab === 'today_queue' ? css.navItemActive : ''}`}
-            onClick={() => navActions.setTab('today_queue')}
-          >
-            <span>{t('navTodayQueue')}</span>
-            {counts.badgeTotal > 0 && <span className={css.navCount}>{counts.badgeTotal}</span>}
-          </button>
-          <button
-            type="button"
-            className={`${css.navItem} ${nav.activeTab === 'by_person' ? css.navItemActive : ''}`}
-            onClick={() => navActions.setTab('by_person')}
-          >
-            <span>{t('navByPerson')}</span>
-            <span className={css.navCount}>{counts.waitingOnOthers + counts.ballInMyCourt}</span>
-          </button>
-          <button
-            type="button"
-            className={`${css.navItem} ${nav.activeTab === 'projects' ? css.navItemActive : ''}`}
-            onClick={() => navActions.setTab('projects')}
-          >
-            <span>{t('navProjects')}</span>
-          </button>
-          <button
-            type="button"
-            className={`${css.navItem} ${nav.activeTab === 'people' ? css.navItemActive : ''}`}
-            onClick={() => navActions.setTab('people')}
-          >
-            <span>{t('navPeople')}</span>
-            <span className={css.navCount}>{people.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`${css.navItem} ${nav.activeTab === 'archive' ? css.navItemActive : ''}`}
-            onClick={() => navActions.setTab('archive')}
-          >
-            <span>{t('navArchive')}</span>
-            <span className={css.navCount}>{counts.completed + counts.cancelled}</span>
-          </button>
-        </div>
+      <div className={css.workspace}>
+        <nav className={css.leftNav} aria-label={t('panelTitle')}>
+          <div className={css.navHeader}>
+            <span className={css.navTitle}>{t('panelTitle')}</span>
+          </div>
 
-        <div className={css.navSpacer} />
+          <div className={css.navList}>
+            <button
+              type="button"
+              className={`${css.navItem} ${nav.activeTab === 'today_queue' ? css.navItemActive : ''}`}
+              aria-current={nav.activeTab === 'today_queue' ? 'page' : undefined}
+              onClick={() => navActions.setTab('today_queue')}
+            >
+              <span className={css.navItemLeading}>
+                <IconAlarmClockOutlineRegular size={15} className={css.navIcon} />
+                <span className={css.navLabel}>{t('navTodayQueue')}</span>
+              </span>
+              {counts.badgeTotal > 0 && (
+                <span className={counts.overdue > 0 ? `${css.navCount} ${css.navCountDanger}` : css.navCount}>
+                  {counts.badgeTotal}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className={`${css.navItem} ${nav.activeTab === 'by_person' ? css.navItemActive : ''}`}
+              aria-current={nav.activeTab === 'by_person' ? 'page' : undefined}
+              onClick={() => navActions.setTab('by_person')}
+            >
+              <span className={css.navItemLeading}>
+                <IconUsersOutlineRegular size={15} className={css.navIcon} />
+                <span className={css.navLabel}>{t('navByPerson')}</span>
+              </span>
+              <span className={css.navCount}>{counts.waitingOnOthers + counts.ballInMyCourt}</span>
+            </button>
+            <button
+              type="button"
+              className={`${css.navItem} ${nav.activeTab === 'projects' ? css.navItemActive : ''}`}
+              aria-current={nav.activeTab === 'projects' ? 'page' : undefined}
+              onClick={() => navActions.setTab('projects')}
+            >
+              <span className={css.navItemLeading}>
+                <IconFolderOpenOutlineRegular size={15} className={css.navIcon} />
+                <span className={css.navLabel}>{t('navProjects')}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`${css.navItem} ${nav.activeTab === 'people' ? css.navItemActive : ''}`}
+              aria-current={nav.activeTab === 'people' ? 'page' : undefined}
+              onClick={() => navActions.setTab('people')}
+            >
+              <span className={css.navItemLeading}>
+                <IconUserOutlineRegular size={15} className={css.navIcon} />
+                <span className={css.navLabel}>{t('navPeople')}</span>
+              </span>
+              <span className={css.navCount}>{people.length}</span>
+            </button>
+            <button
+              type="button"
+              className={`${css.navItem} ${nav.activeTab === 'archive' ? css.navItemActive : ''}`}
+              aria-current={nav.activeTab === 'archive' ? 'page' : undefined}
+              onClick={() => navActions.setTab('archive')}
+            >
+              <span className={css.navItemLeading}>
+                <IconArchiveOutlineRegular size={15} className={css.navIcon} />
+                <span className={css.navLabel}>{t('navArchive')}</span>
+              </span>
+              <span className={css.navCount}>{counts.completed + counts.cancelled}</span>
+            </button>
+          </div>
 
-        <div className={css.navFooter}>
-          <button type="button" className={css.btnPrimary} onClick={() => setTaskModal({ mode: 'create' })}>
-            + {t('actionNewTask')}
-          </button>
-          <button type="button" className={css.btn} onClick={() => void handleExport('markdown')}>
-            {t('actionExportMd')}
-          </button>
-          <button type="button" className={css.btn} onClick={() => void handleExport('json')}>
-            {t('actionExportJson')}
-          </button>
-        </div>
-      </nav>
+          <div className={css.navSpacer} />
 
-      <main className={css.centerPane}>
-        <header className={css.topBar}>
-          <div className={css.topLeft}>
+          <div className={css.navFooter}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={css.exportBtn}
+              icon={<IconDownloadOutlineRegular size={14} />}
+              onClick={() => void handleExport('markdown')}
+            >
+              {t('actionExportMd')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={css.exportBtn}
+              icon={<IconDownloadOutlineRegular size={14} />}
+              onClick={() => void handleExport('json')}
+            >
+              {t('actionExportJson')}
+            </Button>
+          </div>
+        </nav>
+
+        <main className={css.centerPane}>
+          <header className={css.topBar}>
             <h2 className={css.viewHeading}>{t(WORKSPACE_TAB_LABEL_KEY[nav.activeTab])}</h2>
-            <div className={css.statStrip}>
-              {counts.needsClarification > 0 && (
-                <span className={`${css.statPill} ${css.statWarn}`}>
-                  {t('summaryClarify')} {counts.needsClarification}
-                </span>
-              )}
-              {counts.overdue > 0 && (
-                <span className={`${css.statPill} ${css.statDanger}`}>
-                  {t('summaryOverdue')} {counts.overdue}
-                </span>
-              )}
-              <span className={css.statPill}>{t('summaryDueToday')} {counts.dueToday}</span>
-              <span className={css.statPill}>{t('summaryMyBall')} {counts.ballInMyCourt}</span>
-              <span className={css.statPill}>{t('summaryWaiting')} {counts.waitingOnOthers}</span>
-            </div>
-          </div>
 
-          <div className={css.topActions}>
-            <button type="button" className={css.btn} onClick={() => void handleTriggerBriefingNow()}>
-              {t('actionDailyBriefing')}
-            </button>
-            <button
-              type="button"
-              className={`${css.btn} ${nav.showAiPanel ? css.btnActive : ''}`}
-              onClick={() => navActions.toggleAiPanel()}
-            >
-              {t('actionAiAssistant')}
-            </button>
-            <button type="button" className={css.btnPrimary} onClick={() => setTaskModal({ mode: 'create' })}>
-              + {t('actionNewTask')}
-            </button>
-          </div>
-        </header>
-
-        {nav.banner !== null && (
-          <div className={css.banner} role="status">
-            <div className={css.bannerText}>
-              <span className={css.bannerTitle}>{nav.banner.title}</span>
-              <span className={css.muted}>{nav.banner.body}</span>
-            </div>
-            <div className={css.cardActions}>
-              {nav.banner.taskId !== undefined && (
-                <button
-                  type="button"
-                  className={css.btn}
-                  onClick={() => {
-                    navActions.selectTask(nav.banner!.taskId!)
-                    navActions.dismissBanner()
-                  }}
-                >
-                  {t('actionOpenInTasks')}
-                </button>
-              )}
-              {nav.banner.kind === 'briefing' && (
-                <button
-                  type="button"
-                  className={css.btn}
-                  onClick={() => {
-                    navActions.toggleAiPanel(true)
-                    navActions.dismissBanner()
-                  }}
-                >
-                  {t('actionAiAssistant')}
-                </button>
-              )}
-              <button
-                type="button"
-                className={css.btn}
-                aria-label={t('actionClose')}
-                title={t('actionClose')}
-                onClick={() => navActions.dismissBanner()}
+            <div className={css.topActions}>
+              <Button variant="outline" size="sm" onClick={() => void handleTriggerBriefingNow()}>
+                {t('actionDailyBriefing')}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<IconSparkleRegular size={14} />}
+                className={nav.showAiPanel ? css.activeOutlineBtn : undefined}
+                onClick={() => navActions.toggleAiPanel()}
               >
-                ×
-              </button>
+                {t('actionAiAssistant')}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<IconPlusOutlineRegular size={14} />}
+                onClick={() => setTaskModal({ mode: 'create' })}
+              >
+                {t('actionNewTask')}
+              </Button>
             </div>
-          </div>
-        )}
+          </header>
 
-        {errorBanner !== null && (
-          <div className={css.errorNotice} role="alert">
-            <span>{errorBanner}</span>
-            <button
-              type="button"
-              className={css.btn}
-              aria-label={t('actionClose')}
-              title={t('actionClose')}
-              onClick={() => setErrorBanner(null)}
-            >
-              ×
-            </button>
-          </div>
-        )}
-
-        {(nav.activeTab === 'today_queue' || nav.activeTab === 'projects' || nav.activeTab === 'archive') && (
-          <div className={css.filterBar}>
-            <input
-              type="search"
-              className={css.searchInput}
-              placeholder={t('filterSearchPlaceholder')}
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            {nav.activeTab !== 'archive' && (
-              <>
-                <button
-                  type="button"
-                  className={`${css.btn} ${ballFilter === 'all' ? css.btnActive : ''}`}
-                  onClick={() => setBallFilter('all')}
-                >
-                  {t('filterAll')}
-                </button>
-                <button
-                  type="button"
-                  className={`${css.btn} ${ballFilter === 'mine' ? css.btnActive : ''}`}
-                  onClick={() => setBallFilter('mine')}
-                >
-                  {t('filterMyBall')}
-                </button>
-                <button
-                  type="button"
-                  className={`${css.btn} ${ballFilter === 'others' ? css.btnActive : ''}`}
-                  onClick={() => setBallFilter('others')}
-                >
-                  {t('filterWaiting')}
-                </button>
-              </>
+          <div className={css.statBar}>
+            {counts.needsClarification > 0 && (
+              <span className={`${css.statPill} ${css.statWarn}`}>
+                {t('summaryClarify')} {counts.needsClarification}
+              </span>
             )}
-            {nav.activeTab === 'projects' && (
-              <>
-                <select
-                  className={css.btn}
-                  value={projectFilter}
-                  onChange={e => setProjectFilter(e.target.value)}
-                >
-                  <option value="">{t('filterAll')}</option>
-                  <option value="__unassigned__">{t('filterUnassignedProject')}</option>
-                  {projects.map(p => (
-                    <option key={p.id} value={p.id}>{p.name} ({p.activeCount})</option>
-                  ))}
-                </select>
-                <button type="button" className={css.btn} onClick={() => setProjectModal({})}>
-                  + {t('actionNewProject')}
-                </button>
-              </>
+            {counts.overdue > 0 && (
+              <span className={`${css.statPill} ${css.statDanger}`}>
+                {t('summaryOverdue')} {counts.overdue}
+              </span>
             )}
+            <span className={css.statPill}>{t('summaryDueToday')} {counts.dueToday}</span>
+            <span className={css.statPill}>{t('summaryMyBall')} {counts.ballInMyCourt}</span>
+            <span className={css.statPill}>{t('summaryWaiting')} {counts.waitingOnOthers}</span>
           </div>
-        )}
 
-        <div className={css.contentScroll}>
-          {loadingList && tasks.length === 0 && briefing === null && (
-            <div className={css.muted}>{t('toolRunning')}</div>
+          {nav.banner !== null && (
+            <div className={css.banner} role="status">
+              <div className={css.bannerText}>
+                <span className={css.bannerTitle}>{nav.banner.title}</span>
+                <span className={css.muted}>{nav.banner.body}</span>
+              </div>
+              <div className={css.bannerActions}>
+                {nav.banner.taskId !== undefined && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navActions.selectTask(nav.banner!.taskId!)
+                      navActions.dismissBanner()
+                    }}
+                  >
+                    {t('actionOpenInTasks')}
+                  </Button>
+                )}
+                {nav.banner.kind === 'briefing' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      navActions.toggleAiPanel(true)
+                      navActions.dismissBanner()
+                    }}
+                  >
+                    {t('actionAiAssistant')}
+                  </Button>
+                )}
+                <Tooltip label={t('actionClose')} side="bottom" portal>
+                  <button
+                    type="button"
+                    className={css.iconBtn}
+                    aria-label={t('actionClose')}
+                    onClick={() => navActions.dismissBanner()}
+                  >
+                    <IconCloseOutlineRegular size={14} />
+                  </button>
+                </Tooltip>
+              </div>
+            </div>
           )}
 
-          {nav.activeTab === 'today_queue' && (
-            <>
-              {todayBuckets.clarify.length === 0 && todayBuckets.overdue.length === 0 && todayBuckets.dueToday.length === 0 && !loadingList && (
-                <div className={css.emptyState}>{t('emptyTodayQueue')}</div>
-              )}
-
-              {todayBuckets.clarify.length > 0 && (
-                <section className={css.groupSection}>
-                  <div className={css.groupHeader}>
-                    <span className={css.groupTitle}>
-                      <span className={css.dotWarn} />
-                      {t('sectionClarify')} ({todayBuckets.clarify.length})
-                    </span>
-                  </div>
-                  {todayBuckets.clarify.map(renderTaskCard)}
-                </section>
-              )}
-
-              {todayBuckets.overdue.length > 0 && (
-                <section className={css.groupSection}>
-                  <div className={css.groupHeader}>
-                    <span className={css.groupTitle}>
-                      <span className={css.dotDanger} />
-                      {t('sectionOverdue')} ({todayBuckets.overdue.length})
-                    </span>
-                  </div>
-                  {todayBuckets.overdue.map(renderTaskCard)}
-                </section>
-              )}
-
-              {todayBuckets.dueToday.length > 0 && (
-                <section className={css.groupSection}>
-                  <div className={css.groupHeader}>
-                    <span className={css.groupTitle}>
-                      <span className={css.dotAccent} />
-                      {t('sectionDueToday')} ({todayBuckets.dueToday.length})
-                    </span>
-                  </div>
-                  {todayBuckets.dueToday.map(renderTaskCard)}
-                </section>
-              )}
-            </>
+          {errorBanner !== null && (
+            <div className={css.errorNotice} role="alert">
+              <span className={css.errorMessage}>{errorBanner}</span>
+              <Tooltip label={t('actionClose')} side="bottom" portal>
+                <button
+                  type="button"
+                  className={css.iconBtn}
+                  aria-label={t('actionClose')}
+                  onClick={() => setErrorBanner(null)}
+                >
+                  <IconCloseOutlineRegular size={14} />
+                </button>
+              </Tooltip>
+            </div>
           )}
 
-          {nav.activeTab === 'by_person' && (
-            <>
-              {(briefing?.byPerson.length ?? 0) === 0 && !loadingList && (
-                <div className={css.emptyState}>{t('emptyList')}</div>
+          {(nav.activeTab === 'today_queue' || nav.activeTab === 'projects' || nav.activeTab === 'archive') && (
+            <div className={css.filterBar}>
+              <Input
+                type="search"
+                className={css.searchBox}
+                icon={<IconSearchOutlineRegular size={14} />}
+                placeholder={t('filterSearchPlaceholder')}
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+              {nav.activeTab !== 'archive' && (
+                <div className={css.filterGroup}>
+                  <button
+                    type="button"
+                    className={`${css.filterPill} ${ballFilter === 'all' ? css.filterPillActive : ''}`}
+                    aria-pressed={ballFilter === 'all'}
+                    onClick={() => setBallFilter('all')}
+                  >
+                    {t('filterAll')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${css.filterPill} ${ballFilter === 'mine' ? css.filterPillActive : ''}`}
+                    aria-pressed={ballFilter === 'mine'}
+                    onClick={() => setBallFilter('mine')}
+                  >
+                    {t('filterMyBall')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${css.filterPill} ${ballFilter === 'others' ? css.filterPillActive : ''}`}
+                    aria-pressed={ballFilter === 'others'}
+                    onClick={() => setBallFilter('others')}
+                  >
+                    {t('filterWaiting')}
+                  </button>
+                </div>
               )}
-              {briefing?.byPerson.map(group => (
-                <div key={group.person.id} className={css.personCard}>
-                  <div className={css.personHeader}>
-                    <div className={css.personMeta}>
-                      <span className={css.personName}>{group.person.name}</span>
-                      {group.person.isSelf && <span className={css.statusTag}>{t('badgeSelf')}</span>}
-                      {group.person.team !== '' && <span className={css.muted}>{group.person.team}</span>}
-                      {group.person.imHandle !== '' && (
-                        <span className={css.statusTag}>
-                          {group.person.imChannel !== null ? t(IM_CHANNEL_LABEL_KEY[group.person.imChannel]) : t('imChannelOther')}: {group.person.imHandle}
-                        </span>
-                      )}
-                      {group.overdueCount > 0 && (
-                        <span className={`${css.statPill} ${css.statDanger}`}>
-                          {t('summaryOverdue')} {group.overdueCount}
-                        </span>
-                      )}
-                      <span className={css.statPill}>
-                        {t('summaryDueToday')} {group.dueTodayCount} / {group.activeCount}
+              {nav.activeTab === 'projects' && (
+                <div className={css.filterGroup}>
+                  <select
+                    className={css.filterSelect}
+                    aria-label={t('fieldProject')}
+                    value={projectFilter}
+                    onChange={e => setProjectFilter(e.target.value)}
+                  >
+                    <option value="">{t('filterAll')}</option>
+                    <option value="__unassigned__">{t('filterUnassignedProject')}</option>
+                    {projects.map(p => (
+                      <option key={p.id} value={p.id}>{p.name} ({p.activeCount})</option>
+                    ))}
+                  </select>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<IconPlusOutlineRegular size={13} />}
+                    onClick={() => setProjectModal({})}
+                  >
+                    {t('actionNewProject')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className={css.contentScroll}>
+            {loadingList && tasks.length === 0 && briefing === null && nav.activeTab !== 'people' && (
+              <TaskListSkeleton label={t('loadingTasks')} />
+            )}
+
+            {nav.activeTab === 'today_queue' && (
+              <>
+                {todayBuckets.clarify.length === 0 && todayBuckets.overdue.length === 0 && todayBuckets.dueToday.length === 0 && !loadingList && (
+                  <div className={css.emptyState}>{t('emptyTodayQueue')}</div>
+                )}
+
+                {todayBuckets.clarify.length > 0 && (
+                  <section className={css.groupSection}>
+                    <div className={css.groupHeader}>
+                      <span className={css.groupTitle}>
+                        <span className={css.dotWarn} aria-hidden="true" />
+                        <span>{t('sectionClarify')}</span>
+                        <span className={css.groupCount}>{todayBuckets.clarify.length}</span>
                       </span>
                     </div>
-                    {!group.person.isSelf && (
-                      <div className={css.cardActions}>
-                        <button
-                          type="button"
-                          className={css.btn}
-                          onClick={() => void handleCopyPersonAlignment(group.person, group.tasks)}
-                        >
-                          {copiedPersonId === group.person.id ? t('actionCopied') : t('actionCopyAlignment')}
-                        </button>
-                        <button
-                          type="button"
-                          className={css.btnPrimary}
-                          onClick={() => handleDraftNudgeWithAi(group.person.name, group.person.id)}
-                        >
-                          {t('actionDraftNudge')}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className={css.groupSection}>
-                    {group.tasks.map(renderTaskCard)}
-                  </div>
-                </div>
-              ))}
-            </>
-          )}
+                    {todayBuckets.clarify.map(renderTaskCard)}
+                  </section>
+                )}
 
-          {(nav.activeTab === 'projects' || nav.activeTab === 'archive') && (
-            <>
-              {tasks.length === 0 && !loadingList ? (
-                <div className={css.emptyState}>{t('emptyList')}</div>
-              ) : (
-                <div className={css.groupSection}>
-                  {tasks.map(renderTaskCard)}
-                </div>
-              )}
-            </>
-          )}
+                {todayBuckets.overdue.length > 0 && (
+                  <section className={css.groupSection}>
+                    <div className={css.groupHeader}>
+                      <span className={css.groupTitle}>
+                        <span className={css.dotDanger} aria-hidden="true" />
+                        <span>{t('sectionOverdue')}</span>
+                        <span className={css.groupCount}>{todayBuckets.overdue.length}</span>
+                      </span>
+                    </div>
+                    {todayBuckets.overdue.map(renderTaskCard)}
+                  </section>
+                )}
 
-          {nav.activeTab === 'people' && (
-            <>
-              <div className={css.groupHeader}>
-                <label className={css.checkboxInline}>
-                  <input
-                    type="checkbox"
-                    checked={showArchivedPeople}
-                    onChange={e => setShowArchivedPeople(e.target.checked)}
-                  />
-                  <span>{t('filterShowArchived')}</span>
-                </label>
-                <button type="button" className={css.btnPrimary} onClick={() => setPersonModal({})}>
-                  + {t('actionNewPerson')}
-                </button>
-              </div>
-              {people.length === 0 ? (
-                <div className={css.emptyState}>{t('emptyPeople')}</div>
-              ) : (
-                people.map(person => (
-                  <div key={person.id} className={css.personCard}>
+                {todayBuckets.dueToday.length > 0 && (
+                  <section className={css.groupSection}>
+                    <div className={css.groupHeader}>
+                      <span className={css.groupTitle}>
+                        <span className={css.dotAccent} aria-hidden="true" />
+                        <span>{t('sectionDueToday')}</span>
+                        <span className={css.groupCount}>{todayBuckets.dueToday.length}</span>
+                      </span>
+                    </div>
+                    {todayBuckets.dueToday.map(renderTaskCard)}
+                  </section>
+                )}
+              </>
+            )}
+
+            {nav.activeTab === 'by_person' && (
+              <>
+                {(briefing?.byPerson.length ?? 0) === 0 && !loadingList && (
+                  <div className={css.emptyState}>{t('emptyList')}</div>
+                )}
+                {briefing?.byPerson.map(group => (
+                  <section key={group.person.id} className={css.personCard}>
                     <div className={css.personHeader}>
                       <div className={css.personMeta}>
-                        <span className={css.personName}>{person.name}</span>
-                        {person.isSelf && <span className={css.statusTag}>{t('badgeSelf')}</span>}
-                        {person.archived && <span className={css.statusTag}>{t('badgeArchived')}</span>}
-                        {person.aliases.length > 0 && (
-                          <span className={css.muted}>({person.aliases.join(', ')})</span>
-                        )}
-                        {person.team !== '' && <span className={css.muted}>{person.team}</span>}
-                        {person.role !== '' && <span className={css.muted}>· {person.role}</span>}
-                        {person.imHandle !== '' && (
+                        <span className={css.personName}>{group.person.name}</span>
+                        {group.person.isSelf && <span className={css.statusTag}>{t('badgeSelf')}</span>}
+                        {group.person.team !== '' && <span className={css.muted}>{group.person.team}</span>}
+                        {group.person.imHandle !== '' && (
                           <span className={css.statusTag}>
-                            {person.imChannel !== null ? t(IM_CHANNEL_LABEL_KEY[person.imChannel]) : t('imChannelOther')}: {person.imHandle}
+                            {group.person.imChannel !== null ? t(IM_CHANNEL_LABEL_KEY[group.person.imChannel]) : t('imChannelOther')}: {group.person.imHandle}
                           </span>
                         )}
-                      </div>
-                      <div className={css.cardActions}>
-                        <span className={css.statPill}>
-                          {person.activeCount} ({t('summaryOverdue')} {person.overdueCount})
-                        </span>
-                        <button type="button" className={css.btn} onClick={() => setPersonModal({ initial: person })}>
-                          {t('actionEdit')}
-                        </button>
-                        {!person.isSelf && (
-                          <>
-                            <button
-                              type="button"
-                              className={css.btn}
-                              onClick={() => setMergePersonSource(person)}
-                            >
-                              {t('actionMerge')}
-                            </button>
-                            <button
-                              type="button"
-                              className={css.btn}
-                              onClick={async () => {
-                                try {
-                                  await api.archivePerson(person.id, !person.archived)
-                                  await refreshAll()
-                                } catch (error: unknown) {
-                                  setErrorBanner(t('errorGeneric', { message: error instanceof Error ? error.message : String(error) }))
-                                }
-                              }}
-                            >
-                              {person.archived ? t('actionUnarchive') : t('actionArchive')}
-                            </button>
-                          </>
+                        {group.overdueCount > 0 && (
+                          <span className={`${css.statPill} ${css.statDanger}`}>
+                            {t('summaryOverdue')} {group.overdueCount}
+                          </span>
                         )}
+                        <span className={css.statPill}>
+                          {t('summaryDueToday')} {group.dueTodayCount} / {group.activeCount}
+                        </span>
                       </div>
+                      {!group.person.isSelf && (
+                        <div className={css.personActions}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void handleCopyPersonAlignment(group.person, group.tasks)}
+                          >
+                            {copiedPersonId === group.person.id ? t('actionCopied') : t('actionCopyAlignment')}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            icon={<IconSparkleRegular size={13} />}
+                            className={css.checkinBtn}
+                            onClick={() => handleDraftNudgeWithAi(group.person.name, group.person.id)}
+                          >
+                            {t('actionDraftNudge')}
+                          </Button>
+                        </div>
+                      )}
                     </div>
+                    <div className={css.personTaskList}>
+                      {group.tasks.map(renderTaskCard)}
+                    </div>
+                  </section>
+                ))}
+              </>
+            )}
+
+            {(nav.activeTab === 'projects' || nav.activeTab === 'archive') && (
+              <>
+                {tasks.length === 0 && !loadingList ? (
+                  <div className={css.emptyState}>{t('emptyList')}</div>
+                ) : (
+                  <div className={css.groupSection}>
+                    {tasks.map(renderTaskCard)}
                   </div>
-                ))
-              )}
-            </>
-          )}
-        </div>
-      </main>
+                )}
+              </>
+            )}
 
-      {nav.selectedTaskId !== null && (
-        <TaskDetailDrawer
-          detail={selectedDetail}
-          loading={loadingDetail}
-          t={t}
-          onClose={() => navActions.selectTask(null)}
-          onSelectTask={id => navActions.selectTask(id)}
-          onOpenSession={navActions.openSession}
-          onCheckin={tk => setCheckinTask(tk)}
-          onEdit={tk => setTaskModal({ mode: 'edit', task: tk })}
-          onComplete={tk => void handleCompleteSimple(tk)}
-          onCancelTask={tk => void handleCancelSimple(tk)}
-          onReopen={tk => void handleReopenTask(tk)}
-          onDelete={tk => setDeleteTaskTarget(tk)}
-          onAddSubtask={parent => setTaskModal({ mode: 'create', parent })}
-          onPromoteSubtask={async (sub) => {
-            try {
-              await api.promoteSubtask(sub.id)
-              await refreshAll()
-            } catch (error: unknown) {
-              setErrorBanner(t('errorGeneric', { message: error instanceof Error ? error.message : String(error) }))
-            }
-          }}
-          onCompleteSubtask={(sub, isLastActive, parent) => {
-            if (isLastActive && !isTerminalStatus(parent.status)) {
-              setLastSubtaskPrompt({ subtask: sub, parent })
-            } else {
-              void handleCompleteSimple(sub)
-            }
-          }}
-        />
-      )}
+            {nav.activeTab === 'people' && (
+              <>
+                <div className={css.peopleToolbar}>
+                  <Checkbox
+                    checked={showArchivedPeople}
+                    onChange={setShowArchivedPeople}
+                    label={t('filterShowArchived')}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<IconPlusOutlineRegular size={13} />}
+                    onClick={() => setPersonModal({})}
+                  >
+                    {t('actionNewPerson')}
+                  </Button>
+                </div>
+                {people.length === 0 ? (
+                  <div className={css.emptyState}>{t('emptyPeople')}</div>
+                ) : (
+                  <div className={css.groupSection}>
+                    {people.map(person => (
+                      <div key={person.id} className={css.personCard}>
+                        <div className={css.personHeader}>
+                          <div className={css.personMeta}>
+                            <span className={css.personName}>{person.name}</span>
+                            {person.isSelf && <span className={css.statusTag}>{t('badgeSelf')}</span>}
+                            {person.archived && <span className={css.statusTag}>{t('badgeArchived')}</span>}
+                            {person.aliases.length > 0 && (
+                              <span className={css.muted}>({person.aliases.join(', ')})</span>
+                            )}
+                            {person.team !== '' && <span className={css.muted}>{person.team}</span>}
+                            {person.role !== '' && <span className={css.muted}>· {person.role}</span>}
+                            {person.imHandle !== '' && (
+                              <span className={css.statusTag}>
+                                {person.imChannel !== null ? t(IM_CHANNEL_LABEL_KEY[person.imChannel]) : t('imChannelOther')}: {person.imHandle}
+                              </span>
+                            )}
+                          </div>
+                          <div className={css.personActions}>
+                            <span className={css.statPill}>
+                              {person.activeCount} ({t('summaryOverdue')} {person.overdueCount})
+                            </span>
+                            <Button variant="outline" size="sm" onClick={() => setPersonModal({ initial: person })}>
+                              {t('actionEdit')}
+                            </Button>
+                            {!person.isSelf && (
+                              <>
+                                <Button variant="outline" size="sm" onClick={() => setMergePersonSource(person)}>
+                                  {t('actionMerge')}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={async () => {
+                                    try {
+                                      await api.archivePerson(person.id, !person.archived)
+                                      await refreshAll()
+                                    } catch (error: unknown) {
+                                      setErrorBanner(t('errorGeneric', { message: error instanceof Error ? error.message : String(error) }))
+                                    }
+                                  }}
+                                >
+                                  {person.archived ? t('actionUnarchive') : t('actionArchive')}
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
 
-      {nav.showAiPanel && renderSlot('oh-my-task.ai.sidebar', {
-        pendingAiPrompt: nav.pendingAiPrompt,
-        onClose: () => navActions.toggleAiPanel(false),
-      })}
+            <div className={css.mobileExportBar}>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<IconDownloadOutlineRegular size={13} />}
+                onClick={() => void handleExport('markdown')}
+              >
+                {t('actionExportMd')}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<IconDownloadOutlineRegular size={13} />}
+                onClick={() => void handleExport('json')}
+              >
+                {t('actionExportJson')}
+              </Button>
+            </div>
+          </div>
+        </main>
+
+        {hasSideOverlay && (
+          <div
+            className={css.overlayScrim}
+            aria-hidden="true"
+            onClick={() => {
+              if (nav.showAiPanel) navActions.toggleAiPanel(false)
+              else navActions.selectTask(null)
+            }}
+          />
+        )}
+
+        {nav.selectedTaskId !== null && (
+          <TaskDetailDrawer
+            detail={selectedDetail}
+            loading={loadingDetail}
+            t={t}
+            onClose={() => navActions.selectTask(null)}
+            onSelectTask={id => navActions.selectTask(id)}
+            onOpenSession={navActions.openSession}
+            onCheckin={tk => setCheckinTask(tk)}
+            onEdit={tk => setTaskModal({ mode: 'edit', task: tk })}
+            onComplete={tk => void handleCompleteSimple(tk)}
+            onCancelTask={tk => void handleCancelSimple(tk)}
+            onReopen={tk => void handleReopenTask(tk)}
+            onDelete={tk => setDeleteTaskTarget(tk)}
+            onAddSubtask={parent => setTaskModal({ mode: 'create', parent })}
+            onPromoteSubtask={async (sub) => {
+              try {
+                await api.promoteSubtask(sub.id)
+                await refreshAll()
+              } catch (error: unknown) {
+                setErrorBanner(t('errorGeneric', { message: error instanceof Error ? error.message : String(error) }))
+              }
+            }}
+            onCompleteSubtask={(sub, isLastActive, parent) => {
+              if (isLastActive && !isTerminalStatus(parent.status)) {
+                setLastSubtaskPrompt({ subtask: sub, parent })
+              } else {
+                void handleCompleteSimple(sub)
+              }
+            }}
+          />
+        )}
+
+        {nav.showAiPanel && renderSlot('oh-my-task.ai.sidebar', {
+          pendingAiPrompt: nav.pendingAiPrompt,
+          onClose: () => navActions.toggleAiPanel(false),
+        })}
+      </div>
 
       {taskModal !== null && (
         <TaskFormModal

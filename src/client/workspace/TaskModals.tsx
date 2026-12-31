@@ -1,4 +1,11 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import {
+  Button,
+  IconCloseOutlineRegular,
+  IconPlusOutlineRegular,
+  Modal,
+  Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { isSafeContextLink } from '../../shared/protocol.ts'
 import { computeQuickRescheduleDate, formatLocalDate } from '../../shared/time.ts'
 import {
@@ -34,48 +41,36 @@ import css from './TaskModals.module.css'
 
 export type TranslateFn = (key: TaskLocaleKey, params?: Record<string, string | number>) => string
 
-function ModalShell({
+function ModalFrame({
   title,
   closeLabel,
   onClose,
+  footer,
+  compact = false,
+  tone,
   children,
 }: {
   readonly title: string
   readonly closeLabel: string
   readonly onClose: () => void
+  readonly footer: ReactNode
+  readonly compact?: boolean
+  readonly tone?: 'warning'
   readonly children: ReactNode
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   return (
-    <div
-      className={css.backdrop}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
+    <Modal
+      open
+      title={title}
+      closeLabel={closeLabel}
+      onClose={onClose}
+      tone={tone}
+      className={compact ? css.compactDialog : css.formDialog}
+      contentClassName={css.scrollContent}
+      footer={footer}
     >
-      <div className={css.dialog} role="dialog" aria-modal="true" aria-label={title}>
-        <div className={css.header}>
-          <h3 className={css.title}>{title}</h3>
-          <button
-            type="button"
-            className={css.btnGhost}
-            aria-label={closeLabel}
-            title={closeLabel}
-            onClick={onClose}
-          >
-            ×
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
+      <div className={css.body}>{children}</div>
+    </Modal>
   )
 }
 
@@ -222,234 +217,244 @@ export function TaskFormModal({
   }
 
   return (
-    <ModalShell title={modalTitle} closeLabel={t('actionClose')} onClose={onClose}>
+    <ModalFrame
+      title={modalTitle}
+      closeLabel={t('actionClose')}
+      onClose={onClose}
+      footer={(
+        <>
+          <Button variant="outline" size="sm" onClick={onClose}>{t('actionCancel')}</Button>
+          <Button variant="primary" size="sm" disabled={saving} onClick={() => void handleSave()}>
+            {t('actionSave')}
+          </Button>
+        </>
+      )}
+    >
       <datalist id={personListId}>
         {people.filter(p => !p.archived).map(p => (
           <option key={p.id} value={p.name} />
         ))}
       </datalist>
 
-      <div className={css.body}>
-        <div className={css.field}>
-          <label className={css.label}>{t('fieldTitle')} *</label>
-          <input className={css.input} value={title} onChange={e => setTitle(e.target.value)} autoFocus />
-        </div>
+      <div className={css.field}>
+        <label className={css.label}>{t('fieldTitle')} *</label>
+        <input
+          className={css.input}
+          value={title}
+          data-modal-autofocus=""
+          onChange={e => setTitle(e.target.value)}
+        />
+      </div>
 
+      <div className={css.fieldRow}>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldStatus')}</label>
+          <select
+            className={css.select}
+            value={status}
+            onChange={e => setStatus(e.target.value as typeof status)}
+          >
+            <option value="tracking">{t('statusTracking')}</option>
+            <option value="needs_clarification">{t('statusNeedsClarification')}</option>
+            <option value="blocked">{t('statusBlocked')}</option>
+            <option value="on_hold">{t('statusOnHold')}</option>
+          </select>
+        </div>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldPriority')}</label>
+          <select
+            className={css.select}
+            value={priority}
+            onChange={e => setPriority(e.target.value as TaskPriority)}
+          >
+            {TASK_PRIORITIES.map(p => (
+              <option key={p} value={p}>{t(PRIORITY_LABEL_KEY[p])}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className={css.triadBox}>
+        <span className={css.triadHint}>{t('labelTriadRequiredHint')}</span>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldNextAction')}{requiresTriad ? ' *' : ''}</label>
+          <input className={css.input} value={nextAction} onChange={e => setNextAction(e.target.value)} />
+        </div>
         <div className={css.fieldRow}>
           <div className={css.field}>
-            <label className={css.label}>{t('fieldStatus')}</label>
-            <select
-              className={css.select}
-              value={status}
-              onChange={e => setStatus(e.target.value as typeof status)}
-            >
-              <option value="tracking">{t('statusTracking')}</option>
-              <option value="needs_clarification">{t('statusNeedsClarification')}</option>
-              <option value="blocked">{t('statusBlocked')}</option>
-              <option value="on_hold">{t('statusOnHold')}</option>
-            </select>
+            <label className={css.label}>{t('fieldActor')}{requiresTriad ? ' *' : ''}</label>
+            <input
+              className={css.input}
+              list={personListId}
+              value={actorName}
+              placeholder={t('badgeSelf')}
+              onChange={e => setActorName(e.target.value)}
+            />
           </div>
           <div className={css.field}>
-            <label className={css.label}>{t('fieldPriority')}</label>
+            <label className={css.label}>{t('fieldOwner')}</label>
+            <input
+              className={css.input}
+              list={personListId}
+              value={ownerName}
+              onChange={e => setOwnerName(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className={css.fieldRow}>
+          <div className={css.field}>
+            <label className={css.label}>{t('fieldFollowUpDate')}{requiresTriad ? ' *' : ''}</label>
+            <input
+              type="date"
+              className={css.input}
+              value={followUpDate}
+              onChange={e => setFollowUpDate(e.target.value)}
+            />
+          </div>
+          <div className={css.field}>
+            <label className={css.label}>{t('fieldFollowUpTime')}</label>
+            <input
+              type="time"
+              className={css.input}
+              value={followUpTime}
+              onChange={e => setFollowUpTime(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className={css.quickRow}>
+          <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('today', Date.now()))}>
+            {t('quickToday')}
+          </button>
+          <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('tomorrow', Date.now()))}>
+            {t('quickTomorrow')}
+          </button>
+          <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('next_workday', Date.now()))}>
+            {t('quickNextWorkday')}
+          </button>
+          <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('next_monday', Date.now()))}>
+            {t('quickNextMonday')}
+          </button>
+        </div>
+      </div>
+
+      <div className={css.fieldRow}>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldProject')}</label>
+          <select className={css.select} value={projectId} onChange={e => setProjectId(e.target.value)}>
+            <option value="">{t('filterUnassignedProject')}</option>
+            {projects.filter(p => !p.archived || p.id === projectId).map(p => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </div>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldDeadline')}</label>
+          <input type="date" className={css.input} value={deadlineDate} onChange={e => setDeadlineDate(e.target.value)} />
+        </div>
+      </div>
+
+      <div className={css.fieldRow}>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldSourceChannel')}</label>
+          <select
+            className={css.select}
+            value={sourceChannel}
+            onChange={e => setSourceChannel(e.target.value as SourceChannel)}
+          >
+            {SOURCE_CHANNELS.map(ch => (
+              <option key={ch} value={ch}>{t(SOURCE_CHANNEL_LABEL_KEY[ch])}</option>
+            ))}
+          </select>
+        </div>
+        {canRecur && (
+          <div className={css.field}>
+            <label className={css.label}>{t('fieldRecurrence')}</label>
             <select
               className={css.select}
-              value={priority}
-              onChange={e => setPriority(e.target.value as TaskPriority)}
+              value={recurrenceKind}
+              onChange={e => setRecurrenceKind(e.target.value as RecurrenceKind)}
             >
-              {TASK_PRIORITIES.map(p => (
-                <option key={p} value={p}>{t(PRIORITY_LABEL_KEY[p])}</option>
+              {RECURRENCE_KINDS.map(r => (
+                <option key={r} value={r}>{t(RECURRENCE_LABEL_KEY[r])}</option>
               ))}
             </select>
           </div>
-        </div>
+        )}
+      </div>
 
-        <div className={css.triadBox}>
-          <span className={css.triadHint}>{t('labelTriadRequiredHint')}</span>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldNextAction')}{requiresTriad ? ' *' : ''}</label>
-            <input className={css.input} value={nextAction} onChange={e => setNextAction(e.target.value)} />
-          </div>
-          <div className={css.fieldRow}>
-            <div className={css.field}>
-              <label className={css.label}>{t('fieldActor')}{requiresTriad ? ' *' : ''}</label>
-              <input
-                className={css.input}
-                list={personListId}
-                value={actorName}
-                placeholder={t('badgeSelf')}
-                onChange={e => setActorName(e.target.value)}
-              />
-            </div>
-            <div className={css.field}>
-              <label className={css.label}>{t('fieldOwner')}</label>
-              <input
-                className={css.input}
-                list={personListId}
-                value={ownerName}
-                onChange={e => setOwnerName(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className={css.fieldRow}>
-            <div className={css.field}>
-              <label className={css.label}>{t('fieldFollowUpDate')}{requiresTriad ? ' *' : ''}</label>
-              <input
-                type="date"
-                className={css.input}
-                value={followUpDate}
-                onChange={e => setFollowUpDate(e.target.value)}
-              />
-            </div>
-            <div className={css.field}>
-              <label className={css.label}>{t('fieldFollowUpTime')}</label>
-              <input
-                type="time"
-                className={css.input}
-                value={followUpTime}
-                onChange={e => setFollowUpTime(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className={css.quickRow}>
-            <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('today', Date.now()))}>
-              {t('quickToday')}
-            </button>
-            <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('tomorrow', Date.now()))}>
-              {t('quickTomorrow')}
-            </button>
-            <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('next_workday', Date.now()))}>
-              {t('quickNextWorkday')}
-            </button>
-            <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('next_monday', Date.now()))}>
-              {t('quickNextMonday')}
-            </button>
-          </div>
-        </div>
+      <div className={css.field}>
+        <label className={css.label}>{t('fieldTags')}</label>
+        <input className={css.input} value={tagsText} onChange={e => setTagsText(e.target.value)} />
+      </div>
 
-        <div className={css.fieldRow}>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldProject')}</label>
-            <select className={css.select} value={projectId} onChange={e => setProjectId(e.target.value)}>
-              <option value="">{t('filterUnassignedProject')}</option>
-              {projects.filter(p => !p.archived || p.id === projectId).map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </div>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldDeadline')}</label>
-            <input type="date" className={css.input} value={deadlineDate} onChange={e => setDeadlineDate(e.target.value)} />
-          </div>
-        </div>
+      <div className={css.field}>
+        <label className={css.label}>{t('fieldDescription')}</label>
+        <textarea className={css.textarea} value={description} onChange={e => setDescription(e.target.value)} />
+      </div>
 
-        <div className={css.fieldRow}>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldSourceChannel')}</label>
+      <div className={css.field}>
+        <div className={css.linksHeader}>
+          <span className={css.label}>{t('fieldLinks')}</span>
+          <button
+            type="button"
+            className={css.chipBtn}
+            onClick={() => setLinks([...links, { kind: 'url', label: '', target: '' }])}
+          >
+            <IconPlusOutlineRegular size={12} />
+            <span>{t('actionAddLink')}</span>
+          </button>
+        </div>
+        {links.map((link, idx) => (
+          <div key={idx} className={css.linkItem}>
             <select
               className={css.select}
-              value={sourceChannel}
-              onChange={e => setSourceChannel(e.target.value as SourceChannel)}
+              value={link.kind}
+              onChange={(e) => {
+                const next = [...links]
+                next[idx] = { ...link, kind: e.target.value as ContextLink['kind'] }
+                setLinks(next)
+              }}
             >
-              {SOURCE_CHANNELS.map(ch => (
-                <option key={ch} value={ch}>{t(SOURCE_CHANNEL_LABEL_KEY[ch])}</option>
+              {CONTEXT_LINK_KINDS.map(k => (
+                <option key={k} value={k}>{t(LINK_KIND_LABEL_KEY[k])}</option>
               ))}
             </select>
-          </div>
-          {canRecur && (
-            <div className={css.field}>
-              <label className={css.label}>{t('fieldRecurrence')}</label>
-              <select
-                className={css.select}
-                value={recurrenceKind}
-                onChange={e => setRecurrenceKind(e.target.value as RecurrenceKind)}
-              >
-                {RECURRENCE_KINDS.map(r => (
-                  <option key={r} value={r}>{t(RECURRENCE_LABEL_KEY[r])}</option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-
-        <div className={css.field}>
-          <label className={css.label}>{t('fieldTags')}</label>
-          <input className={css.input} value={tagsText} onChange={e => setTagsText(e.target.value)} />
-        </div>
-
-        <div className={css.field}>
-          <label className={css.label}>{t('fieldDescription')}</label>
-          <textarea className={css.textarea} value={description} onChange={e => setDescription(e.target.value)} />
-        </div>
-
-        <div className={css.field}>
-          <div className={css.quickRow}>
-            <span className={css.label}>{t('fieldLinks')}</span>
-            <button
-              type="button"
-              className={css.chipBtn}
-              onClick={() => setLinks([...links, { kind: 'url', label: '', target: '' }])}
-            >
-              + {t('actionAddLink')}
-            </button>
-          </div>
-          {links.map((link, idx) => (
-            <div key={idx} className={css.linkItem}>
-              <select
-                className={css.select}
-                value={link.kind}
-                onChange={(e) => {
-                  const next = [...links]
-                  next[idx] = { ...link, kind: e.target.value as ContextLink['kind'] }
-                  setLinks(next)
-                }}
-              >
-                {CONTEXT_LINK_KINDS.map(k => (
-                  <option key={k} value={k}>{t(LINK_KIND_LABEL_KEY[k])}</option>
-                ))}
-              </select>
-              <input
-                className={css.input}
-                placeholder={t('fieldLinkLabel')}
-                value={link.label}
-                onChange={(e) => {
-                  const next = [...links]
-                  next[idx] = { ...link, label: e.target.value }
-                  setLinks(next)
-                }}
-              />
-              <input
-                className={css.input}
-                placeholder={t('fieldLinkTarget')}
-                value={link.target}
-                onChange={(e) => {
-                  const next = [...links]
-                  next[idx] = { ...link, target: e.target.value }
-                  setLinks(next)
-                }}
-              />
+            <input
+              className={css.input}
+              placeholder={t('fieldLinkLabel')}
+              value={link.label}
+              onChange={(e) => {
+                const next = [...links]
+                next[idx] = { ...link, label: e.target.value }
+                setLinks(next)
+              }}
+            />
+            <input
+              className={css.input}
+              placeholder={t('fieldLinkTarget')}
+              value={link.target}
+              onChange={(e) => {
+                const next = [...links]
+                next[idx] = { ...link, target: e.target.value }
+                setLinks(next)
+              }}
+            />
+            <Tooltip label={t('actionDelete')} side="top" portal>
               <button
                 type="button"
-                className={css.btnGhost}
+                className={css.iconBtn}
                 aria-label={t('actionDelete')}
-                title={t('actionDelete')}
                 onClick={() => setLinks(links.filter((_, i) => i !== idx))}
               >
-                ×
+                <IconCloseOutlineRegular size={13} />
               </button>
-            </div>
-          ))}
-        </div>
-
-        {error !== null && <div className={css.errorText} role="alert">{error}</div>}
+            </Tooltip>
+          </div>
+        ))}
       </div>
 
-      <div className={css.footer}>
-        <button type="button" className={css.btnGhost} onClick={onClose}>{t('actionCancel')}</button>
-        <button type="button" className={css.btnPrimary} disabled={saving} onClick={() => void handleSave()}>
-          {t('actionSave')}
-        </button>
-      </div>
-    </ModalShell>
+      {error !== null && <div className={css.errorBox} role="alert">{error}</div>}
+    </ModalFrame>
   )
 }
 
@@ -528,90 +533,93 @@ export function CheckinModal({
   }
 
   return (
-    <ModalShell title={`${t('modalCheckinTitle')} — ${task.title}`} closeLabel={t('actionClose')} onClose={onClose}>
+    <ModalFrame
+      title={`${t('modalCheckinTitle')} — ${task.title}`}
+      closeLabel={t('actionClose')}
+      onClose={onClose}
+      footer={(
+        <>
+          <Button variant="outline" size="sm" onClick={onClose}>{t('actionCancel')}</Button>
+          <Button variant="primary" size="sm" disabled={saving} onClick={() => void handleSubmit()}>
+            {t('actionSave')}
+          </Button>
+        </>
+      )}
+    >
       <datalist id={personListId}>
         {people.filter(p => !p.archived).map(p => (
           <option key={p.id} value={p.name} />
         ))}
       </datalist>
 
-      <div className={css.body}>
+      <div className={css.field}>
+        <label className={css.label}>{t('fieldCheckinSummary')} *</label>
+        <textarea
+          className={css.textarea}
+          value={summary}
+          data-modal-autofocus=""
+          onChange={e => setSummary(e.target.value)}
+        />
+      </div>
+
+      <div className={css.fieldRow}>
         <div className={css.field}>
-          <label className={css.label}>{t('fieldCheckinSummary')} *</label>
-          <textarea
-            className={css.textarea}
-            value={summary}
-            onChange={e => setSummary(e.target.value)}
-            autoFocus
-          />
+          <label className={css.label}>{t('fieldStatus')}</label>
+          <select className={css.select} value={status} onChange={e => setStatus(e.target.value as TaskStatus)}>
+            <option value="tracking">{t('statusTracking')}</option>
+            <option value="blocked">{t('statusBlocked')}</option>
+            <option value="on_hold">{t('statusOnHold')}</option>
+            <option value="completed">{t('statusCompleted')}</option>
+            <option value="cancelled">{t('statusCancelled')}</option>
+          </select>
         </div>
-
-        <div className={css.fieldRow}>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldStatus')}</label>
-            <select className={css.select} value={status} onChange={e => setStatus(e.target.value as TaskStatus)}>
-              <option value="tracking">{t('statusTracking')}</option>
-              <option value="blocked">{t('statusBlocked')}</option>
-              <option value="on_hold">{t('statusOnHold')}</option>
-              <option value="completed">{t('statusCompleted')}</option>
-              <option value="cancelled">{t('statusCancelled')}</option>
-            </select>
-          </div>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldCheckinSource')}</label>
-            <select className={css.select} value={source} onChange={e => setSource(e.target.value as CheckinSource)}>
-              <option value="manual">{t('checkinSourceManual')}</option>
-              <option value="im_sent">{t('checkinSourceIm')}</option>
-              <option value="ai">{t('checkinSourceAi')}</option>
-            </select>
-          </div>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldCheckinSource')}</label>
+          <select className={css.select} value={source} onChange={e => setSource(e.target.value as CheckinSource)}>
+            <option value="manual">{t('checkinSourceManual')}</option>
+            <option value="im_sent">{t('checkinSourceIm')}</option>
+            <option value="ai">{t('checkinSourceAi')}</option>
+          </select>
         </div>
-
-        {!isClosing && (
-          <div className={css.triadBox}>
-            <span className={css.triadHint}>{t('labelTriadRequiredHint')}</span>
-            <div className={css.field}>
-              <label className={css.label}>{t('fieldNextAction')} *</label>
-              <input className={css.input} value={nextAction} onChange={e => setNextAction(e.target.value)} />
-            </div>
-            <div className={css.field}>
-              <label className={css.label}>{t('fieldActor')} *</label>
-              <input className={css.input} list={personListId} value={actorName} onChange={e => setActorName(e.target.value)} />
-            </div>
-            <div className={css.fieldRow}>
-              <div className={css.field}>
-                <label className={css.label}>{t('fieldFollowUpDate')} *</label>
-                <input type="date" className={css.input} value={followUpDate} onChange={e => setFollowUpDate(e.target.value)} />
-              </div>
-              <div className={css.field}>
-                <label className={css.label}>{t('fieldFollowUpTime')}</label>
-                <input type="time" className={css.input} value={followUpTime} onChange={e => setFollowUpTime(e.target.value)} />
-              </div>
-            </div>
-            <div className={css.quickRow}>
-              <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('tomorrow', Date.now()))}>
-                {t('quickTomorrow')}
-              </button>
-              <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('next_workday', Date.now()))}>
-                {t('quickNextWorkday')}
-              </button>
-              <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('next_monday', Date.now()))}>
-                {t('quickNextMonday')}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {error !== null && <div className={css.errorText} role="alert">{error}</div>}
       </div>
 
-      <div className={css.footer}>
-        <button type="button" className={css.btnGhost} onClick={onClose}>{t('actionCancel')}</button>
-        <button type="button" className={css.btnPrimary} disabled={saving} onClick={() => void handleSubmit()}>
-          {t('actionSave')}
-        </button>
-      </div>
-    </ModalShell>
+      {!isClosing && (
+        <div className={css.triadBox}>
+          <span className={css.triadHint}>{t('labelTriadRequiredHint')}</span>
+          <div className={css.field}>
+            <label className={css.label}>{t('fieldNextAction')} *</label>
+            <input className={css.input} value={nextAction} onChange={e => setNextAction(e.target.value)} />
+          </div>
+          <div className={css.field}>
+            <label className={css.label}>{t('fieldActor')} *</label>
+            <input className={css.input} list={personListId} value={actorName} onChange={e => setActorName(e.target.value)} />
+          </div>
+          <div className={css.fieldRow}>
+            <div className={css.field}>
+              <label className={css.label}>{t('fieldFollowUpDate')} *</label>
+              <input type="date" className={css.input} value={followUpDate} onChange={e => setFollowUpDate(e.target.value)} />
+            </div>
+            <div className={css.field}>
+              <label className={css.label}>{t('fieldFollowUpTime')}</label>
+              <input type="time" className={css.input} value={followUpTime} onChange={e => setFollowUpTime(e.target.value)} />
+            </div>
+          </div>
+          <div className={css.quickRow}>
+            <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('tomorrow', Date.now()))}>
+              {t('quickTomorrow')}
+            </button>
+            <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('next_workday', Date.now()))}>
+              {t('quickNextWorkday')}
+            </button>
+            <button type="button" className={css.chipBtn} onClick={() => setFollowUpDate(computeQuickRescheduleDate('next_monday', Date.now()))}>
+              {t('quickNextMonday')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error !== null && <div className={css.errorBox} role="alert">{error}</div>}
+    </ModalFrame>
   )
 }
 
@@ -667,50 +675,59 @@ export function LastSubtaskAcceptanceModal({
   }
 
   return (
-    <ModalShell title={t('modalLastSubtaskTitle')} closeLabel={t('actionClose')} onClose={onClose}>
-      <div className={css.body}>
-        <div>{t('modalLastSubtaskDesc', { title: parentTitle })}</div>
-        <label className={css.radioOption}>
-          <input type="radio" checked={choice === 'complete'} onChange={() => setChoice('complete')} />
-          <span>{t('modalLastSubtaskCloseParent')}</span>
-        </label>
-        <label className={css.radioOption}>
-          <input type="radio" checked={choice === 'triad'} onChange={() => setChoice('triad')} />
-          <span>{t('modalLastSubtaskKeepAcceptance')}</span>
-        </label>
+    <ModalFrame
+      title={t('modalLastSubtaskTitle')}
+      closeLabel={t('actionClose')}
+      onClose={onClose}
+      compact
+      footer={(
+        <>
+          <Button variant="outline" size="sm" onClick={onClose}>{t('actionCancel')}</Button>
+          <Button variant="primary" size="sm" disabled={saving} onClick={() => void handleConfirm()}>
+            {t('actionConfirm')}
+          </Button>
+        </>
+      )}
+    >
+      <p className={css.promptText}>{t('modalLastSubtaskDesc', { title: parentTitle })}</p>
+      <label className={`${css.radioOption} ${choice === 'complete' ? css.radioOptionSelected : ''}`}>
+        <input
+          type="radio"
+          checked={choice === 'complete'}
+          data-modal-autofocus=""
+          onChange={() => setChoice('complete')}
+        />
+        <span>{t('modalLastSubtaskCloseParent')}</span>
+      </label>
+      <label className={`${css.radioOption} ${choice === 'triad' ? css.radioOptionSelected : ''}`}>
+        <input type="radio" checked={choice === 'triad'} onChange={() => setChoice('triad')} />
+        <span>{t('modalLastSubtaskKeepAcceptance')}</span>
+      </label>
 
-        {choice === 'triad' && (
-          <div className={css.triadBox}>
+      {choice === 'triad' && (
+        <div className={css.triadBox}>
+          <div className={css.field}>
+            <label className={css.label}>{t('fieldNextAction')} *</label>
+            <input className={css.input} value={nextAction} onChange={e => setNextAction(e.target.value)} />
+          </div>
+          <div className={css.fieldRow}>
             <div className={css.field}>
-              <label className={css.label}>{t('fieldNextAction')} *</label>
-              <input className={css.input} value={nextAction} onChange={e => setNextAction(e.target.value)} />
+              <label className={css.label}>{t('fieldActor')} *</label>
+              <select className={css.select} value={actorId} onChange={e => setActorId(e.target.value)}>
+                {people.filter(p => !p.archived).map(p => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
             </div>
-            <div className={css.fieldRow}>
-              <div className={css.field}>
-                <label className={css.label}>{t('fieldActor')} *</label>
-                <select className={css.select} value={actorId} onChange={e => setActorId(e.target.value)}>
-                  {people.filter(p => !p.archived).map(p => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className={css.field}>
-                <label className={css.label}>{t('fieldFollowUpDate')} *</label>
-                <input type="date" className={css.input} value={date} onChange={e => setDate(e.target.value)} />
-              </div>
+            <div className={css.field}>
+              <label className={css.label}>{t('fieldFollowUpDate')} *</label>
+              <input type="date" className={css.input} value={date} onChange={e => setDate(e.target.value)} />
             </div>
           </div>
-        )}
-        {error !== null && <div className={css.errorText} role="alert">{error}</div>}
-      </div>
-
-      <div className={css.footer}>
-        <button type="button" className={css.btnGhost} onClick={onClose}>{t('actionCancel')}</button>
-        <button type="button" className={css.btnPrimary} disabled={saving} onClick={() => void handleConfirm()}>
-          {t('actionConfirm')}
-        </button>
-      </div>
-    </ModalShell>
+        </div>
+      )}
+      {error !== null && <div className={css.errorBox} role="alert">{error}</div>}
+    </ModalFrame>
   )
 }
 
@@ -746,33 +763,50 @@ export function DeleteTaskModal({
   }
 
   return (
-    <ModalShell title={t('modalDeleteTitle')} closeLabel={t('actionClose')} onClose={onClose}>
-      <div className={css.body}>
-        <div>{t('modalDeleteDesc', { title: task.title })}</div>
-        {hasSubs && (
-          <>
-            <div className={css.errorText}>
-              {t('modalDeleteSubtaskWarn', { count: task.childProgress.total })}
-            </div>
-            <label className={css.radioOption}>
-              <input type="radio" checked={strategy === 'cascade'} onChange={() => setStrategy('cascade')} />
-              <span>{t('modalDeleteCascade')}</span>
-            </label>
-            <label className={css.radioOption}>
-              <input type="radio" checked={strategy === 'promote'} onChange={() => setStrategy('promote')} />
-              <span>{t('modalDeletePromote')}</span>
-            </label>
-          </>
-        )}
-        {error !== null && <div className={css.errorText} role="alert">{error}</div>}
-      </div>
-      <div className={css.footer}>
-        <button type="button" className={css.btnGhost} onClick={onClose}>{t('actionCancel')}</button>
-        <button type="button" className={css.btnDanger} disabled={busy} onClick={() => void handleConfirm()}>
-          {t('actionDelete')}
-        </button>
-      </div>
-    </ModalShell>
+    <ModalFrame
+      title={t('modalDeleteTitle')}
+      closeLabel={t('actionClose')}
+      onClose={onClose}
+      compact
+      tone="warning"
+      footer={(
+        <>
+          <Button variant="outline" size="sm" onClick={onClose}>{t('actionCancel')}</Button>
+          <Button
+            variant="primary"
+            size="sm"
+            className={css.dangerAction}
+            disabled={busy}
+            onClick={() => void handleConfirm()}
+          >
+            {t('actionDelete')}
+          </Button>
+        </>
+      )}
+    >
+      <p className={css.promptText}>{t('modalDeleteDesc', { title: task.title })}</p>
+      {hasSubs && (
+        <>
+          <div className={css.errorBox}>
+            {t('modalDeleteSubtaskWarn', { count: task.childProgress.total })}
+          </div>
+          <label className={`${css.radioOption} ${strategy === 'cascade' ? css.radioOptionSelected : ''}`}>
+            <input
+              type="radio"
+              checked={strategy === 'cascade'}
+              data-modal-autofocus=""
+              onChange={() => setStrategy('cascade')}
+            />
+            <span>{t('modalDeleteCascade')}</span>
+          </label>
+          <label className={`${css.radioOption} ${strategy === 'promote' ? css.radioOptionSelected : ''}`}>
+            <input type="radio" checked={strategy === 'promote'} onChange={() => setStrategy('promote')} />
+            <span>{t('modalDeletePromote')}</span>
+          </label>
+        </>
+      )}
+      {error !== null && <div className={css.errorBox} role="alert">{error}</div>}
+    </ModalFrame>
   )
 }
 
@@ -837,56 +871,60 @@ export function PersonFormModal({
   const title = initial !== undefined ? `${t('actionEdit')} — ${initial.name}` : t('actionNewPerson')
 
   return (
-    <ModalShell title={title} closeLabel={t('actionClose')} onClose={onClose}>
-      <div className={css.body}>
-        <div className={css.fieldRow}>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldPersonName')} *</label>
-            <input className={css.input} value={name} onChange={e => setName(e.target.value)} autoFocus />
-          </div>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldPersonAliases')}</label>
-            <input className={css.input} value={aliasesText} onChange={e => setAliasesText(e.target.value)} />
-          </div>
-        </div>
-        <div className={css.fieldRow}>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldPersonTeam')}</label>
-            <input className={css.input} value={team} onChange={e => setTeam(e.target.value)} />
-          </div>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldPersonRole')}</label>
-            <input className={css.input} value={role} onChange={e => setRole(e.target.value)} />
-          </div>
-        </div>
-        <div className={css.fieldRow}>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldPersonImChannel')}</label>
-            <select className={css.select} value={imChannel} onChange={e => setImChannel(e.target.value)}>
-              <option value="">{t('imChannelNone')}</option>
-              {IM_CHANNELS.map(ch => (
-                <option key={ch} value={ch}>{t(IM_CHANNEL_LABEL_KEY[ch])}</option>
-              ))}
-            </select>
-          </div>
-          <div className={css.field}>
-            <label className={css.label}>{t('fieldPersonImHandle')}</label>
-            <input className={css.input} value={imHandle} onChange={e => setImHandle(e.target.value)} />
-          </div>
+    <ModalFrame
+      title={title}
+      closeLabel={t('actionClose')}
+      onClose={onClose}
+      footer={(
+        <>
+          <Button variant="outline" size="sm" onClick={onClose}>{t('actionCancel')}</Button>
+          <Button variant="primary" size="sm" disabled={saving} onClick={() => void handleSave()}>
+            {t('actionSave')}
+          </Button>
+        </>
+      )}
+    >
+      <div className={css.fieldRow}>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldPersonName')} *</label>
+          <input className={css.input} value={name} data-modal-autofocus="" onChange={e => setName(e.target.value)} />
         </div>
         <div className={css.field}>
-          <label className={css.label}>{t('fieldPersonNotes')}</label>
-          <textarea className={css.textarea} value={notes} onChange={e => setNotes(e.target.value)} />
+          <label className={css.label}>{t('fieldPersonAliases')}</label>
+          <input className={css.input} value={aliasesText} onChange={e => setAliasesText(e.target.value)} />
         </div>
-        {error !== null && <div className={css.errorText} role="alert">{error}</div>}
       </div>
-      <div className={css.footer}>
-        <button type="button" className={css.btnGhost} onClick={onClose}>{t('actionCancel')}</button>
-        <button type="button" className={css.btnPrimary} disabled={saving} onClick={() => void handleSave()}>
-          {t('actionSave')}
-        </button>
+      <div className={css.fieldRow}>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldPersonTeam')}</label>
+          <input className={css.input} value={team} onChange={e => setTeam(e.target.value)} />
+        </div>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldPersonRole')}</label>
+          <input className={css.input} value={role} onChange={e => setRole(e.target.value)} />
+        </div>
       </div>
-    </ModalShell>
+      <div className={css.fieldRow}>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldPersonImChannel')}</label>
+          <select className={css.select} value={imChannel} onChange={e => setImChannel(e.target.value)}>
+            <option value="">{t('imChannelNone')}</option>
+            {IM_CHANNELS.map(ch => (
+              <option key={ch} value={ch}>{t(IM_CHANNEL_LABEL_KEY[ch])}</option>
+            ))}
+          </select>
+        </div>
+        <div className={css.field}>
+          <label className={css.label}>{t('fieldPersonImHandle')}</label>
+          <input className={css.input} value={imHandle} onChange={e => setImHandle(e.target.value)} />
+        </div>
+      </div>
+      <div className={css.field}>
+        <label className={css.label}>{t('fieldPersonNotes')}</label>
+        <textarea className={css.textarea} value={notes} onChange={e => setNotes(e.target.value)} />
+      </div>
+      {error !== null && <div className={css.errorBox} role="alert">{error}</div>}
+    </ModalFrame>
   )
 }
 
@@ -922,26 +960,36 @@ export function MergePersonModal({
   }
 
   return (
-    <ModalShell title={t('modalMergePersonTitle')} closeLabel={t('actionClose')} onClose={onClose}>
-      <div className={css.body}>
-        <div>{t('modalMergePersonDesc', { source: source.name })}</div>
-        <div className={css.field}>
-          <label className={css.label}>{t('modalMergeTargetLabel')}</label>
-          <select className={css.select} value={targetId} onChange={e => setTargetId(e.target.value)}>
-            {candidates.map(p => (
-              <option key={p.id} value={p.id}>{p.name}{p.team ? ` (${p.team})` : ''}</option>
-            ))}
-          </select>
-        </div>
-        {error !== null && <div className={css.errorText} role="alert">{error}</div>}
+    <ModalFrame
+      title={t('modalMergePersonTitle')}
+      closeLabel={t('actionClose')}
+      onClose={onClose}
+      compact
+      footer={(
+        <>
+          <Button variant="outline" size="sm" onClick={onClose}>{t('actionCancel')}</Button>
+          <Button variant="primary" size="sm" disabled={busy || targetId === ''} onClick={() => void handleConfirm()}>
+            {t('actionConfirm')}
+          </Button>
+        </>
+      )}
+    >
+      <p className={css.promptText}>{t('modalMergePersonDesc', { source: source.name })}</p>
+      <div className={css.field}>
+        <label className={css.label}>{t('modalMergeTargetLabel')}</label>
+        <select
+          className={css.select}
+          value={targetId}
+          data-modal-autofocus=""
+          onChange={e => setTargetId(e.target.value)}
+        >
+          {candidates.map(p => (
+            <option key={p.id} value={p.id}>{p.name}{p.team ? ` (${p.team})` : ''}</option>
+          ))}
+        </select>
       </div>
-      <div className={css.footer}>
-        <button type="button" className={css.btnGhost} onClick={onClose}>{t('actionCancel')}</button>
-        <button type="button" className={css.btnPrimary} disabled={busy || targetId === ''} onClick={() => void handleConfirm()}>
-          {t('actionConfirm')}
-        </button>
-      </div>
-    </ModalShell>
+      {error !== null && <div className={css.errorBox} role="alert">{error}</div>}
+    </ModalFrame>
   )
 }
 
@@ -960,7 +1008,7 @@ export function ProjectFormModal({
 }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
-  const [color, setColor] = useState(initial?.color ?? '#2563EB')
+  const [color, setColor] = useState(initial?.color ?? '#4176E6')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -989,28 +1037,36 @@ export function ProjectFormModal({
   const title = initial !== undefined ? `${t('actionEdit')} — ${initial.name}` : t('actionNewProject')
 
   return (
-    <ModalShell title={title} closeLabel={t('actionClose')} onClose={onClose}>
-      <div className={css.body}>
-        <div className={css.field}>
-          <label className={css.label}>{t('fieldProjectName')} *</label>
-          <input className={css.input} value={name} onChange={e => setName(e.target.value)} autoFocus />
-        </div>
-        <div className={css.field}>
-          <label className={css.label}>{t('fieldProjectDescription')}</label>
-          <textarea className={css.textarea} value={description} onChange={e => setDescription(e.target.value)} />
-        </div>
-        <div className={css.field}>
-          <label className={css.label}>{t('fieldProjectColor')}</label>
-          <input type="color" value={color} onChange={e => setColor(e.target.value)} />
-        </div>
-        {error !== null && <div className={css.errorText} role="alert">{error}</div>}
+    <ModalFrame
+      title={title}
+      closeLabel={t('actionClose')}
+      onClose={onClose}
+      compact
+      footer={(
+        <>
+          <Button variant="outline" size="sm" onClick={onClose}>{t('actionCancel')}</Button>
+          <Button variant="primary" size="sm" disabled={saving} onClick={() => void handleSave()}>
+            {t('actionSave')}
+          </Button>
+        </>
+      )}
+    >
+      <div className={css.field}>
+        <label className={css.label}>{t('fieldProjectName')} *</label>
+        <input className={css.input} value={name} data-modal-autofocus="" onChange={e => setName(e.target.value)} />
       </div>
-      <div className={css.footer}>
-        <button type="button" className={css.btnGhost} onClick={onClose}>{t('actionCancel')}</button>
-        <button type="button" className={css.btnPrimary} disabled={saving} onClick={() => void handleSave()}>
-          {t('actionSave')}
-        </button>
+      <div className={css.field}>
+        <label className={css.label}>{t('fieldProjectDescription')}</label>
+        <textarea className={css.textarea} value={description} onChange={e => setDescription(e.target.value)} />
       </div>
-    </ModalShell>
+      <div className={css.field}>
+        <label className={css.label}>{t('fieldProjectColor')}</label>
+        <div className={css.colorRow}>
+          <input type="color" className={css.colorInput} value={color} onChange={e => setColor(e.target.value)} />
+          <span className={css.colorCode}>{color}</span>
+        </div>
+      </div>
+      {error !== null && <div className={css.errorBox} role="alert">{error}</div>}
+    </ModalFrame>
   )
 }

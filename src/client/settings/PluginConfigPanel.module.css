@@ -1,118 +1,161 @@
-.panel {
+.stack {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  font-size: 13px;
-  color: var(--dsw-text-primary, inherit);
 }
 
-.section {
+.card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--dsw-border, rgba(128, 128, 128, 0.22));
-  background: var(--dsw-bg-secondary, rgba(128, 128, 128, 0.04));
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: var(--dsw-radius-xl);
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  background: var(--dsw-alias-settings-card-fill);
+  color: var(--dsw-alias-label-primary);
 }
 
-.row {
+.header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .label {
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 500;
-  color: var(--dsw-text-primary, inherit);
+  color: var(--dsw-alias-label-primary);
 }
 
 .hint {
+  margin: 0;
   font-size: 12px;
-  color: var(--dsw-text-secondary, #6b7280);
   line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .inputRow {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
-.textInput {
+.flexInput {
   flex: 1;
   min-width: 180px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--dsw-border, rgba(128, 128, 128, 0.28));
-  background: var(--dsw-bg-primary, transparent);
-  color: var(--dsw-text-primary, inherit);
-  font-size: 13px;
 }
 
-.timeInput {
-  width: 110px;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 7px;
-  border: 1px solid var(--dsw-border, rgba(128, 128, 128, 0.28));
-  background: var(--dsw-bg-primary, transparent);
-  color: var(--dsw-text-primary, inherit);
-  font-size: 13px;
+.sectionDivider {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.checkboxLabel {
-  display: inline-flex;
+.toggleRow {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 500;
-  cursor: pointer;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.toggleCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 200px;
+}
+
+.rowControls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.compactInput {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-sm);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+:global(body[data-ds-dark-theme]) .compactInput {
+  color-scheme: dark;
+}
+
+.compactInput:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.numberInput {
+  width: 112px;
 }
 
 .footer {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
 }
 
-.btnPrimary {
-  appearance: none;
-  border: none;
-  border-radius: 7px;
-  padding: 7px 14px;
+.statusOk {
+  font-size: 12px;
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.errorBox {
+  padding: 8px 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-code-diff-deleted);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.loadingRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  background: var(--dsw-accent, #2563eb);
-  color: #ffffff;
+  color: var(--dsw-alias-label-secondary);
 }
 
-.btnPrimary:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.btnGhost {
-  appearance: none;
-  border: 1px solid var(--dsw-border, rgba(128, 128, 128, 0.28));
-  border-radius: 7px;
-  padding: 6px 10px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  background: transparent;
-  color: var(--dsw-text-primary, inherit);
-}
-
-.noticeOk {
-  font-size: 12px;
-  color: var(--dsw-success, #059669);
-}
-
-.noticeErr {
-  font-size: 12px;
-  color: var(--dsw-danger, #dc2626);
+@media (pointer: coarse) {
+  .compactInput {
+    font-size: 16px;
+    height: 36px;
+  }
 }
