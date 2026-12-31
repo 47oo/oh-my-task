@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import { installModelSelection, type Agent, type AgentHandle, type AgentOptions } from '@deepseek-ai/dsh-agent'
+import { installModelSelection, type AgentHandle, type AgentOptions } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { TaskError } from '../host/errors.ts'
 import type { TaskAiSessionControllerLike } from '../host/rpc.ts'
@@ -14,15 +14,15 @@ interface PersistedTaskAiSession {
 }
 
 interface AgentPresetsLike {
-  resolve(name?: string): Promise<{ readonly name?: string }>
-  mount(agentCtx: Context, resolved: unknown): Promise<void>
+  resolve(id?: string): Promise<{ readonly id: string; readonly broken?: string }>
+  mount(agentCtx: Context, presetId: string): Promise<unknown>
 }
 
 interface AgentDefaultModelLike {
   currentSelection(): {
     readonly provider: string
     readonly model: string
-    readonly reasoningEffort?: unknown
+    readonly reasoningEffort?: AgentOptions['reasoningEffort']
   } | undefined
 }
 
@@ -33,8 +33,13 @@ function isUnsupportedSideOriginError(error: unknown): boolean {
 
 /**
  * Manages the isolated `origin: 'side'` AI follow-up assistant session mounted on the right pane
- * of the Task workspace page. Mounts the Host's default Agent preset so installed plugins such as
- * `oh-my-knowledge` and Feishu/WeCom/DingTalk connectors work seamlessly alongside `task_*` tools.
+ * of the Task workspace page. Mounts the Host's default Agent preset by resolved string ID so
+ * installed plugins such as `oh-my-knowledge` and Feishu/WeCom/DingTalk connectors work seamlessly
+ * alongside `task_*` tools.
+ *
+ * All lifecycle transitions (`getOrCreateSession`, `createNewSession`, `disposeAll`) are serialized
+ * through a single promise chain so concurrent callers coalesce onto one live handle and shutdown
+ * reaches quiescence before releasing resources.
  */
 export class TaskAiSessionService implements TaskAiSessionControllerLike {
   private readonly ctx: Context
@@ -44,6 +49,7 @@ export class TaskAiSessionService implements TaskAiSessionControllerLike {
   private readonly ownedSessionIds = new Set<SessionId>()
   private activeHandle: AgentHandle | undefined
   private activeSessionId: SessionId | undefined
+  private lifecycleChain: Promise<unknown> = Promise.resolve()
   private loaded = false
   private disposed = false
   private supportsSideOrigin = true
@@ -65,79 +71,36 @@ export class TaskAiSessionService implements TaskAiSessionControllerLike {
   /**
    * Resume the persisted Task AI side session or create a fresh one if absent or pruned.
    */
-  async getOrCreateSession(): Promise<{ readonly sessionId: string }> {
-    if (this.disposed) {
-      throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
-    }
-    await this.loadMap()
-    if (this.activeHandle !== undefined) {
-      return { sessionId: this.activeHandle.agent.session.id }
-    }
-    if (this.activeSessionId !== undefined) {
-      const resumed = await this.tryResume(this.activeSessionId)
-      if (resumed !== undefined) {
-        return { sessionId: resumed.agent.session.id }
+  getOrCreateSession(): Promise<{ readonly sessionId: string }> {
+    return this.enqueueLifecycle(async () => {
+      if (this.disposed) {
+        throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
       }
-    }
-    return await this.createNewSession()
+      await this.loadMap()
+      if (this.disposed) {
+        throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
+      }
+      if (this.activeHandle !== undefined) {
+        return { sessionId: this.activeHandle.agent.session.id }
+      }
+      if (this.activeSessionId !== undefined) {
+        const resumed = await this.tryResume(this.activeSessionId)
+        if (this.disposed) {
+          throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
+        }
+        if (resumed !== undefined) {
+          return { sessionId: resumed.agent.session.id }
+        }
+      }
+      return await this.createNewSessionInternal()
+    })
   }
 
   /**
    * Start a clean Task AI side session and persist it as the active assistant session.
    */
-  async createNewSession(): Promise<{ readonly sessionId: string }> {
-    if (this.disposed) {
-      throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
-    }
-    const agents = this.ctx.get('agents')
-    if (agents === undefined) {
-      throw new TaskError('task/session-unavailable', 'DSH agents service is unavailable in this Host composition')
-    }
-
-    const sessionId = `session-${randomUUID()}` as SessionId
-    const agentOptions = this.resolveDefaultAgentOptions()
-    const preset = await this.composeDefaultPreset()
-
-    const createWithOrigin = (useSideOrigin: boolean) => agents.create({
-      sessionId,
-      ...(agentOptions !== undefined ? { agentOptions } : {}),
-      meta: {
-        ...(useSideOrigin ? { origin: 'side' as never } : {}),
-        ...(preset.agentPreset !== undefined ? { agentPreset: preset.agentPreset } : {}),
-      },
-      setup: async (agentCtx) => {
-        this.installDefaultModelSelection(agentCtx)
-        await preset.mount(agentCtx)
-      },
-    })
-
-    let handle: AgentHandle
-    if (this.supportsSideOrigin) {
-      try {
-        handle = await createWithOrigin(true)
-      } catch (error: unknown) {
-        if (!isUnsupportedSideOriginError(error)) throw error
-        this.supportsSideOrigin = false
-        handle = await createWithOrigin(false)
-      }
-    } else {
-      handle = await createWithOrigin(false)
-    }
-
-    if (this.disposed) {
-      await handle.dispose()
-      throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
-    }
-
-    const previous = this.activeHandle
-    this.activeHandle = handle
-    this.activeSessionId = handle.agent.session.id
-    this.ownedSessionIds.add(handle.agent.session.id)
-    await this.persistMap()
-    if (previous !== undefined && previous !== handle) {
-      await previous.dispose().catch(() => undefined)
-    }
-    return { sessionId: handle.agent.session.id }
+  createNewSession(): Promise<{ readonly sessionId: string }> {
+    return this.enqueueLifecycle(() => this.createNewSessionInternal())
   }
 
   /**
@@ -146,6 +109,9 @@ export class TaskAiSessionService implements TaskAiSessionControllerLike {
    */
   async triggerBriefing(todayDate?: string): Promise<{ readonly sessionId: string }> {
     const { sessionId } = await this.getOrCreateSession()
+    if (this.disposed) {
+      throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
+    }
     const agent = this.activeHandle?.agent ?? this.ctx.get('agents')?.get(sessionId as SessionId)
     if (agent === undefined) {
       throw new TaskError('task/session-unavailable', 'Could not resolve active Task AI assistant agent')
@@ -171,24 +137,113 @@ export class TaskAiSessionService implements TaskAiSessionControllerLike {
   }
 
   /**
-   * Dispose any owned side-session handles cleanly during Host shutdown.
+   * Stop new session admission, await any in-flight creation or resume, and dispose the active handle.
    */
-  async disposeAll(): Promise<void> {
+  disposeAll(): Promise<void> {
     this.disposed = true
-    const handle = this.activeHandle
-    this.activeHandle = undefined
-    if (handle !== undefined) {
-      await handle.dispose().catch(() => undefined)
+    return this.enqueueLifecycle(async () => {
+      const handle = this.activeHandle
+      this.activeHandle = undefined
+      this.activeSessionId = undefined
+      if (handle !== undefined) {
+        await handle.dispose().catch(() => undefined)
+      }
+      this.ownedSessionIds.clear()
+    })
+  }
+
+  private enqueueLifecycle<T>(op: () => Promise<T>): Promise<T> {
+    const run = this.lifecycleChain.then(op, op)
+    this.lifecycleChain = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  private async createNewSessionInternal(): Promise<{ readonly sessionId: string }> {
+    if (this.disposed) {
+      throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
     }
-    this.ownedSessionIds.clear()
+    const agents = this.ctx.get('agents')
+    if (agents === undefined) {
+      throw new TaskError('task/session-unavailable', 'DSH agents service is unavailable in this Host composition')
+    }
+
+    const sessionId = `session-${randomUUID()}` as SessionId
+    await mkdir(this.metaDir, { recursive: true })
+    if (this.disposed) {
+      throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
+    }
+
+    const agentOptions = this.resolveDefaultAgentOptions()
+    const preset = await this.composeDefaultPreset()
+    if (this.disposed) {
+      throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
+    }
+
+    // Mark ownership before `agents.create` fires `agent/created` so `mainChatToolsEnabled: false`
+    // never hides Task tools from the workspace AI assistant.
+    this.ownedSessionIds.add(sessionId)
+
+    const createWithOrigin = (useSideOrigin: boolean) => agents.create({
+      sessionId,
+      ...(agentOptions !== undefined ? { agentOptions } : {}),
+      meta: {
+        cwd: this.metaDir,
+        ...(useSideOrigin ? { origin: 'side' as never } : {}),
+        ...(preset.agentPreset !== undefined ? { agentPreset: preset.agentPreset } : {}),
+      },
+      setup: async (agentCtx) => {
+        this.installDefaultModelSelection(agentCtx)
+        await preset.mount(agentCtx)
+      },
+    })
+
+    let handle: AgentHandle
+    try {
+      if (this.supportsSideOrigin) {
+        try {
+          handle = await createWithOrigin(true)
+        } catch (error: unknown) {
+          if (!isUnsupportedSideOriginError(error)) throw error
+          this.supportsSideOrigin = false
+          handle = await createWithOrigin(false)
+        }
+      } else {
+        handle = await createWithOrigin(false)
+      }
+    } catch (error: unknown) {
+      this.ownedSessionIds.delete(sessionId)
+      throw error
+    }
+
+    if (this.disposed) {
+      this.ownedSessionIds.delete(sessionId)
+      this.ownedSessionIds.delete(handle.agent.session.id)
+      await handle.dispose().catch(() => undefined)
+      throw new TaskError('task/session-unavailable', 'Task AI assistant service is disposed')
+    }
+
+    const previous = this.activeHandle
+    this.activeHandle = handle
+    this.activeSessionId = handle.agent.session.id
+    this.ownedSessionIds.add(handle.agent.session.id)
+    await this.persistMap()
+    if (previous !== undefined && previous !== handle) {
+      await previous.dispose().catch(() => undefined)
+    }
+    return { sessionId: handle.agent.session.id }
   }
 
   private async tryResume(sessionId: SessionId): Promise<AgentHandle | undefined> {
     const agents = this.ctx.get('agents')
     if (agents === undefined || typeof agents.resume !== 'function') return undefined
+    this.ownedSessionIds.add(sessionId)
     try {
       const agentOptions = this.resolveDefaultAgentOptions()
       const preset = await this.composeDefaultPreset()
+      if (this.disposed) {
+        this.ownedSessionIds.delete(sessionId)
+        return undefined
+      }
       const handle = await agents.resume({
         resumeSessionId: sessionId,
         ...(agentOptions !== undefined ? { agentOptions } : {}),
@@ -198,7 +253,9 @@ export class TaskAiSessionService implements TaskAiSessionControllerLike {
         },
       })
       if (this.disposed) {
-        await handle.dispose()
+        this.ownedSessionIds.delete(sessionId)
+        this.ownedSessionIds.delete(handle.agent.session.id)
+        await handle.dispose().catch(() => undefined)
         return undefined
       }
       this.activeHandle = handle
@@ -207,18 +264,24 @@ export class TaskAiSessionService implements TaskAiSessionControllerLike {
       return handle
     } catch (_resumeFailed) {
       // Fall back to creating a clean side session if the prior session was pruned.
+      this.ownedSessionIds.delete(sessionId)
       this.activeSessionId = undefined
       return undefined
     }
   }
 
   private resolveDefaultAgentOptions(): Partial<AgentOptions> | undefined {
-    const defaultModel = this.ctx.get('agentDefaultModel' as never) as AgentDefaultModelLike | undefined
-    const selection = defaultModel?.currentSelection?.()
-    if (selection === undefined) return undefined
+    const readSelection = () => {
+      const defaultModel = this.ctx.get('agentDefaultModel' as never) as AgentDefaultModelLike | undefined
+      if (defaultModel === undefined || typeof defaultModel.currentSelection !== 'function') return undefined
+      return defaultModel.currentSelection()
+    }
+    if (readSelection() === undefined) return undefined
+    // Mirror ApiSessionAgentController.agentOptions: live getters follow default-model changes.
     return {
-      provider: selection.provider,
-      model: selection.model,
+      get provider() { return readSelection()?.provider },
+      get model() { return readSelection()?.model },
+      get reasoningEffort() { return readSelection()?.reasoningEffort },
     }
   }
 
@@ -231,20 +294,28 @@ export class TaskAiSessionService implements TaskAiSessionControllerLike {
     }
   }
 
-  private async composeDefaultPreset(): Promise<{ readonly agentPreset?: string; readonly mount: (agentCtx: Context) => Promise<void> }> {
+  private async composeDefaultPreset(): Promise<{
+    readonly agentPreset?: string
+    readonly mount: (agentCtx: Context) => Promise<void>
+  }> {
     const presets = this.ctx.get('agentPresets' as never) as AgentPresetsLike | undefined
     if (presets === undefined || typeof presets.resolve !== 'function' || typeof presets.mount !== 'function') {
       return { mount: async () => {} }
     }
     try {
       const resolved = await presets.resolve(undefined)
+      const presetId = typeof resolved?.id === 'string' ? resolved.id.trim() : ''
+      if (presetId === '') {
+        return { mount: async () => {} }
+      }
       return {
-        ...(typeof resolved?.name === 'string' ? { agentPreset: resolved.name } : {}),
+        agentPreset: presetId,
         mount: async (agentCtx: Context) => {
-          await presets.mount(agentCtx, resolved)
+          await presets.mount(agentCtx, presetId)
         },
       }
-    } catch (_presetUnavailable) {
+    } catch (error: unknown) {
+      this.ctx.logger?.warn?.('[oh-my-task] Could not resolve default agent preset; continuing without preset', { error })
       return { mount: async () => {} }
     }
   }

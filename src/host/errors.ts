@@ -80,6 +80,8 @@ function mapTaskCodeToToolCode(code: TaskErrorCode): TaskToolErrorCode {
       return 'TASK_APPROVAL_DENIED'
     case 'task/storage-error':
       return 'TASK_STORAGE_FAILED'
+    case 'task/internal':
+      return 'TASK_OPERATION_FAILED'
     case 'task/disposed':
       return 'TASK_DISPOSED'
     case 'task/bad-request':
@@ -147,6 +149,7 @@ export function httpStatusForTaskError(code: TaskErrorCode): number {
     case 'task/disposed':
       return 503
     case 'task/storage-error':
+    case 'task/internal':
       return 500
   }
 }

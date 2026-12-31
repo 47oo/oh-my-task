@@ -81,8 +81,11 @@ function errorToJsonResponse(error: unknown): Response {
     )
   }
   const message = error instanceof Error ? error.message : 'Unexpected server error'
+  const rawCode = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : 'task/internal'
   return Response.json(
-    { ok: false, error: { code: 'task/bad-request', message, details: {} } },
+    { ok: false, error: { code: rawCode, message, details: {} } },
     { status: 500 },
   )
 }

@@ -82,6 +82,7 @@ export type TaskErrorCode =
   | 'task/storage-error'
   | 'task/disposed'
   | 'task/session-unavailable'
+  | 'task/internal'
 
 export const followUpInputSchema = z.discriminatedUnion('kind', [
   z.object({
